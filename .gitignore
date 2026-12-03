@@ -1,0 +1,8 @@
+dati/*
+!dati/.gitkeep
+.Rproj.user/
+.Rhistory
+.RData
+.Renviron
+*.parquet
+*.pdf

@@ -1,0 +1,27 @@
+# CONFIGURAZIONE E PACCHETTI
+
+pacchetti <- c("shiny", "bslib", "pdftools", "dplyr", "ggplot2",
+               "plotly", "lubridate", "stringr", "scales", "DT", "tidyr", "arrow")
+
+nuovi <- pacchetti[!sapply(pacchetti, requireNamespace, quietly = TRUE)]
+if (length(nuovi) > 0) install.packages(nuovi)
+
+suppressWarnings(suppressPackageStartupMessages({
+  library(shiny);    library(bslib);     library(pdftools)
+  library(dplyr);    library(ggplot2);   library(plotly)
+  library(lubridate);library(stringr);   library(scales)
+  library(DT);       library(tidyr);     library(arrow)
+}))
+CARTELLA_DATI <- "dati"
+CARTELLA_PDF <- file.path(CARTELLA_DATI, "buste_paga")
+
+
+COLORI <- list(
+  netto      = "#2196F3",
+  lordo      = "#90CAF9",
+  contributi = "#EF5350",
+  irpef      = "#AB47BC",
+  altro      = "#B0BEC5"
+)
+
+EURO <- intToUtf8(8364)
