@@ -106,6 +106,12 @@ Diagnosi con l'errore "Software non riconosciuto o non supportato".
 ## Problemi noti
 
 - Il parser supporta solo il layout Zucchetti.
+- I PDF non riconosciuti sono esclusi da KPI, grafici e tabelle e compaiono solo
+  nella scheda Diagnosi.
+- Il KPI "Crescita del netto" appare solo se i due anni più recenti sono consecutivi,
+  hanno tutti i 12 mesi e lo stesso numero di buste.
+- Ferie e permessi sono convertiti in giorni con `ORE_GIORNO` (default 8) in
+  `R/config.R`: modificalo se il tuo contratto usa una giornata diversa.
 - Se un valore non viene trovato nel PDF, la riga è segnalata nella scheda
   Diagnosi. Per l'IRPEF, un valore assente viene registrato come 0.
 
