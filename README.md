@@ -1,9 +1,12 @@
 # Dashboard Buste Paga
 
-Dashboard locale in R/Shiny che legge le buste paga in PDF e le trasforma in tabelle e grafici: andamento di netto e lordo, trattenute, ferie e permessi, TFR, confronto tra mesi e anni.
+Dashboard locale in R/Shiny che legge le buste paga in PDF e le trasforma in
+tabelle e grafici: andamento di netto e lordo, trattenute, ferie e permessi,
+TFR, confronto tra mesi e anni.
 
-**Tutto resta sul tuo computer.** L'app non invia dati a nessun servizio esterno: legge i PDF da una cartella locale e salva i risultati in un file locale.
-
+**Tutto resta sul tuo computer.** L'app non invia dati a nessun servizio
+esterno: legge i PDF da una cartella locale e salva i risultati in un file
+locale.
 
 ## Cosa mostra
 
@@ -17,10 +20,12 @@ Dashboard locale in R/Shiny che legge le buste paga in PDF e le trasforma in tab
 
 ## Formati supportati
 
-Al momento è supportato un solo formato: le buste paga **Zucchetti** (il parser legge le righe del PDF per etichetta e posizione, non le coordinate fisse). 
-Buste di altri software paghe non vengono lette correttamente, ma saranno implementate in seguito.
+Al momento è supportato un solo formato: le buste paga **Zucchetti**
+(il parser legge le righe del PDF per etichetta e posizione, non le coordinate
+fisse). Buste di altri software paghe non vengono lette correttamente.
 
-Il parser è in `R/etl/parser_zucchetti.R`. Se la tua busta ha un layout diverso, la scheda **Diagnosi** mostra quali valori mancano.
+Il parser è in `R/etl/parser_zucchetti.R`. Se la tua busta ha un layout
+diverso, la scheda **Diagnosi** mostra quali valori mancano.
 
 ## Requisiti
 
@@ -28,23 +33,27 @@ Il parser è in `R/etl/parser_zucchetti.R`. Se la tua busta ha un layout diverso
 - Pacchetti R: `shiny`, `bslib`, `pdftools`, `dplyr`, `ggplot2`, `plotly`,
   `lubridate`, `stringr`, `scales`, `DT`, `tidyr`, `arrow`
 
-I pacchetti mancanti vengono installati al primo avvio (serve una connessione a internet solo in quel momento).
+I pacchetti mancanti vengono installati al primo avvio (serve una connessione
+a internet solo in quel momento).
 
 ## Avvio
 
 1. Scarica o clona il progetto:
    ```
-   git clone <https://github.com/RCutrino/payroll_dashboards>
+   git clone <url-del-repo>
    ```
 2. Metti i tuoi PDF in `dati/buste_paga/`.
 3. Avvia l'app:
-   - **Windows**: doppio click su `Avvia Dashboard.bat`. Cerca R da solo e apre la dashboard nel browser. Non chiudere la finestra nera finché usi  l'app.
+   - **Windows**: doppio click su `Avvia Dashboard.bat`. Cerca R da solo e
+     apre la dashboard nel browser. Non chiudere la finestra nera finché usi
+     l'app.
    - **Mac / Linux**: dalla cartella del progetto
      ```
      Rscript -e "shiny::runApp('app.R', launch.browser = TRUE)"
      ```
 
-Il primo avvio è più lento perché legge tutti i PDF. Poi vengono riletti solo i file nuovi o modificati.
+Il primo avvio è più lento perché legge tutti i PDF. Poi vengono riletti solo
+i file nuovi o modificati.
 
 Per aggiungere nuove buste: copiale in `dati/buste_paga/` e riavvia l'app.
 
@@ -61,22 +70,44 @@ R/
 dati/                 PDF e archivio locale (esclusi da git)
 ```
 
-I dati estratti vengono salvati in `dati/store.parquet`. Se cambia lo schema dei dati (nuove colonne), l'archivio viene ricostruito da solo al successivo
-avvio. Se i valori sembrano vecchi o incoerenti, usa **Svuota store** nella scheda Diagnosi e riavvia.
+I dati estratti vengono salvati in `dati/store.parquet`. Se cambia lo schema
+dei dati (nuove colonne), l'archivio viene ricostruito da solo al successivo
+avvio. Se i valori sembrano vecchi o incoerenti, usa **Svuota store** nella
+scheda Diagnosi e riavvia.
 
 ## Privacy
 
-Le buste paga contengono dati personali e sensibili (nome, codice fiscale, IBAN, importi).
+Le buste paga contengono dati personali e sensibili (nome, codice fiscale,
+IBAN, importi).
 
-- La cartella `dati/` è nel `.gitignore`: **non committare mai** PDF, file `.parquet` o output di debug.
-- Se segnali un problema, non allegare buste vere. Descrivi il layout (etichette e ordine delle righe) con valori inventati.
-- Se un file con dati reali è già finito in un commit, rimuoverlo con un commit successivo non basta: resta nella cronologia di git.
+- La cartella `dati/` è nel `.gitignore`: **non committare mai** PDF, file
+  `.parquet` o output di debug.
+- Se segnali un problema, non allegare buste vere. Descrivi il layout
+  (etichette e ordine delle righe) con valori inventati.
+- Se un file con dati reali è già finito in un commit, rimuoverlo con un
+  commit successivo non basta: resta nella cronologia di git.
+
+## Aggiungere un nuovo formato di busta
+
+L'app sceglie il parser in automatico, in base al software che ha generato il PDF:
+
+1. **Riconoscimento**: in `PATTERN_SOFTWARE` (file del detector) aggiungi una
+   chiave e una regex che compaia in ogni pagina della busta (es. il piè di pagina).
+2. **Parser**: scrivi `parse_<software>(path)`, che legge il PDF e restituisce un
+   `data.frame` con le colonne dello schema canonico (`SCHEMA_CANONICO` in
+   `canonical.R`). Le colonne che il formato non fornisce possono mancare:
+   vengono riempite con `NA`.
+3. **Registro**: in `PARSER_MAP` (`R/storage/store.R`) aggiungi
+   `<software> = parse_<software>`.
+
+I PDF di un software non riconosciuto non bloccano l'app: compaiono nella scheda
+Diagnosi con l'errore "Software non riconosciuto o non supportato".
 
 ## Problemi noti
 
 - Il parser supporta solo il layout Zucchetti.
 - Se un valore non viene trovato nel PDF, la riga è segnalata nella scheda
-  Diagnosi. Per l'IRPEF, un valore assente viene registrato come 0 poiché è possibile risulti assente tale valore all'interno della busta paga.
+  Diagnosi. Per l'IRPEF, un valore assente viene registrato come 0.
 
 ## Licenza
 
