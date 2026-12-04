@@ -1,0 +1,84 @@
+# Dashboard Buste Paga
+
+Dashboard locale in R/Shiny che legge le buste paga in PDF e le trasforma in tabelle e grafici: andamento di netto e lordo, trattenute, ferie e permessi, TFR, confronto tra mesi e anni.
+
+**Tutto resta sul tuo computer.** L'app non invia dati a nessun servizio esterno: legge i PDF da una cartella locale e salva i risultati in un file locale.
+
+
+## Cosa mostra
+
+| Scheda | Contenuto |
+|---|---|
+| **Dashboard** | Netto medio e totale, totale competenze, numero di buste, TFR in azienda e investimento nel fondo, saldo di ferie, permessi ed ex festività, grafico del netto mensile, grafico della composizione media dello stipendio |
+| **Anno per anno** | Riepilogo annuale e confronto tra anni (netto e trattenute) |
+| **Mese per mese** | Dettaglio di ogni busta, grafico di confronto del mese tra anni (netto e trattenute)|
+| **TFR** | Grafici di investimento in Fondo e Azienda, dettagli su investimenti nel fondo (mensile e trimestrale), dettagli TFR in azienda |
+| **Diagnosi** | Dati estratti da ogni PDF, eventuali errori di lettura, testo grezzo del PDF, pulsante per svuotare la cache |
+
+## Formati supportati
+
+Al momento è supportato un solo formato: le buste paga **Zucchetti** (il parser legge le righe del PDF per etichetta e posizione, non le coordinate fisse). 
+Buste di altri software paghe non vengono lette correttamente, ma saranno implementate in seguito.
+
+Il parser è in `R/etl/parser_zucchetti.R`. Se la tua busta ha un layout diverso, la scheda **Diagnosi** mostra quali valori mancano.
+
+## Requisiti
+
+- R installato ([cran.r-project.org](https://cran.r-project.org/))
+- Pacchetti R: `shiny`, `bslib`, `pdftools`, `dplyr`, `ggplot2`, `plotly`,
+  `lubridate`, `stringr`, `scales`, `DT`, `tidyr`, `arrow`
+
+I pacchetti mancanti vengono installati al primo avvio (serve una connessione a internet solo in quel momento).
+
+## Avvio
+
+1. Scarica o clona il progetto:
+   ```
+   git clone <https://github.com/RCutrino/payroll_dashboards>
+   ```
+2. Metti i tuoi PDF in `dati/buste_paga/`.
+3. Avvia l'app:
+   - **Windows**: doppio click su `Avvia Dashboard.bat`. Cerca R da solo e apre la dashboard nel browser. Non chiudere la finestra nera finché usi  l'app.
+   - **Mac / Linux**: dalla cartella del progetto
+     ```
+     Rscript -e "shiny::runApp('app.R', launch.browser = TRUE)"
+     ```
+
+Il primo avvio è più lento perché legge tutti i PDF. Poi vengono riletti solo i file nuovi o modificati.
+
+Per aggiungere nuove buste: copiale in `dati/buste_paga/` e riavvia l'app.
+
+## Struttura del progetto
+
+```
+app.R                 punto di ingresso
+Avvia Dashboard.bat   avvio con doppio click (Windows)
+R/
+  config.R            pacchetti, colori, percorsi
+  etl/                lettura dei PDF e normalizzazione dei dati
+  storage/            import e archivio locale (store.parquet)
+  app/                interfaccia e logica Shiny
+dati/                 PDF e archivio locale (esclusi da git)
+```
+
+I dati estratti vengono salvati in `dati/store.parquet`. Se cambia lo schema dei dati (nuove colonne), l'archivio viene ricostruito da solo al successivo
+avvio. Se i valori sembrano vecchi o incoerenti, usa **Svuota store** nella scheda Diagnosi e riavvia.
+
+## Privacy
+
+Le buste paga contengono dati personali e sensibili (nome, codice fiscale, IBAN, importi).
+
+- La cartella `dati/` è nel `.gitignore`: **non committare mai** PDF, file `.parquet` o output di debug.
+- Se segnali un problema, non allegare buste vere. Descrivi il layout (etichette e ordine delle righe) con valori inventati.
+- Se un file con dati reali è già finito in un commit, rimuoverlo con un commit successivo non basta: resta nella cronologia di git.
+
+## Problemi noti
+
+- Il parser supporta solo il layout Zucchetti.
+- Se un valore non viene trovato nel PDF, la riga è segnalata nella scheda
+  Diagnosi. Per l'IRPEF, un valore assente viene registrato come 0 poiché è possibile risulti assente tale valore all'interno della busta paga.
+
+## Licenza
+
+Non ancora definita. Finché non viene aggiunto un file `LICENSE`, il codice è
+visibile ma non è concesso il riuso.
