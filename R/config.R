@@ -25,3 +25,5 @@ COLORI <- list(
 )
 
 EURO <- intToUtf8(8364)
+# Ore di una giornata lavorativa, usate per convertire ferie e permessi in giorni
+ORE_GIORNO <- 8

@@ -3,7 +3,16 @@
 # ══════════════════════════════════════════════════════════════════════════════
 server <- function(input, output, session) {
   
-  dati_raw <- reactive({ trasforma_dati(carica_tutti()) })
+  # Tutte le buste lette, comprese quelle non riconosciute (servono alla Diagnosi)
+  dati_tutti <- reactive({ trasforma_dati(carica_tutti()) })
+  
+  # Solo le buste riconosciute: base di KPI, grafici e tabelle
+  dati_raw <- reactive({
+    d <- dati_tutti()
+    if (is.null(d)) return(d)
+    d[is.na(d$tipo_busta) | d$tipo_busta != "Sconosciuta", , drop = FALSE]
+  })
+
   dati <- reactive({
     d <- dati_raw()
     req(!is.null(d), nrow(d) > 0)
@@ -17,12 +26,23 @@ server <- function(input, output, session) {
   })
   
   output$avviso_ui <- renderUI({
-    d <- dati_raw()
-    if (is.null(d) || nrow(d) == 0) {
-      div(class = "avviso",
+    n_tutti <- if (is.null(dati_tutti())) 0 else nrow(dati_tutti())
+    n_ok <- if (is.null(dati_raw())) 0 else nrow(dati_raw())
+    if (n_tutti == 0){
+      div(class = "avviso", 
           "📂 Nessun PDF trovato nella cartella '", CARTELLA_PDF, "'. ",
           "Copia qui le buste paga e riavvia l'app."
-      )
+          )
+    } else if (n_ok == 0){
+      div(class = "avviso", 
+          "⚠️ Nessuna busta paga riconosciuta tra i PDF caricati. ",
+          "Il formato potrebbe non essere supportato."
+          )
+    } else if(n_ok < n_tutti){
+      div(class = "avviso", 
+          "⚠️" , n_tutti - n_ok, " PDF non riconosciuti, esclusi da grafici e tabelle. ",
+          "Dettagli nella scheda 'Diagnosi'."
+          )
     }
   })
   
@@ -68,12 +88,16 @@ server <- function(input, output, session) {
       group_by(anno) %>%
       summarise(
         n_bp = n(),
+        n_mesi = n_distinct(mese_num, na.rm = TRUE),
         netto_tot = sum(netto, na.rm = TRUE),
         .groups = "drop") %>%
-      filter(n_bp == 13) %>%
+      filter(n_mesi == 12) %>%
       arrange(desc(anno))
-    #devono esserci almeno due anni completi per il confronto
-    req(nrow(tab) >= 2)
+    # confronto valido solo tra due anni consecutivi, completi (12 mesi)
+    # e con lo stesso numero di buste (stesse mensilità aggiuntive)
+    req(nrow(tab) >= 2,
+        tab$anno[1] == tab$anno[2] + 1,
+        tab$n_bp[1] == tab$n_bp[2])
     
     anno_corrente    <- tab$anno[1]
     anno_precedente  <- tab$anno[2]
@@ -442,7 +466,7 @@ server <- function(input, output, session) {
     ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
   })
   
-  # ── Grafico competenze / trattenute per anno ─────────────────────────────────
+  # ── Grafico trattenute per anno ─────────────────────────────────
   output$grafico_annuale_composizione <- renderPlotly({
     d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
     da <- d %>% 
@@ -585,7 +609,7 @@ server <- function(input, output, session) {
   })
   
   output$tabella_debug <- renderDT({
-    d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
+    d <- dati_tutti(); req(!is.null(d), nrow(d) > 0)
     tab <- d %>%
       mutate(.fondo = coalesce(fondo_base_dipendente, 0) + coalesce(fondo_volontario, 0),
              .altre = pmax(trattenute - coalesce(contributi, 0) - coalesce(irpef, 0) - .fondo, 0)) %>%
@@ -608,7 +632,7 @@ server <- function(input, output, session) {
   })
   
   output$selettore_pdf_ui <- renderUI({
-    d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
+    d <- dati_tutti(); req(!is.null(d), nrow(d) > 0)
     files <- list.files(CARTELLA_PDF, pattern = "\\.pdf$", full.names = TRUE, ignore.case = TRUE)
     if (length(files) == 0) return(div("Nessun PDF disponibile."))
     selectInput("pdf_debug", "Scegli un PDF:", choices = setNames(files, basename(files)))

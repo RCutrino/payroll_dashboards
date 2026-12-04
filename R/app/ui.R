@@ -26,7 +26,7 @@ fmt_ore <- function(x) {
   out
 }
 #nei kpi è meglio averle in giorni
-fmt_giorni <- function(x, ore_giorno = 8) {
+fmt_giorni <- function(x, ore_giorno = ORE_GIORNO) {
   if (length(x) == 0) return(character(0))
   x <- as.numeric(x)
   out <- rep("—", length(x))
@@ -252,7 +252,7 @@ ui <- page_navbar(
       line-height: 1.15;
       font-weight: 750;
       color: #253142;
-      margin: 0;
+      margin: 8px 0 14px;
     }
 
     .section-subtitle {

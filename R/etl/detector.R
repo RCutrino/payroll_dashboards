@@ -1,4 +1,3 @@
-# 02_detector.R
 # Rileva il software che ha generato la busta paga.
 # Restituisce una stringa-chiave usata da sincronizza_store() per scegliere il parser.
 #
@@ -9,10 +8,7 @@
 # Pattern ordinati per priorità: il primo match vince.
 # La detection avviene sul testo grezzo della prima pagina (pdf_text()).
 PATTERN_SOFTWARE <- list(
-  zucchetti   = "Zucchetti\\s+spa",
-  teamsystem  = "TeamSystem",          # ponytail: non verificato su PDF reale
-  inaz        = "INAZ\\b",             # ponytail: non verificato su PDF reale
-  passepartout = "Passepartout"        # ponytail: non verificato su PDF reale
+  zucchetti   = "Zucchetti\\s+spa"
 )
 
 # Rileva il software dal PDF. Ritorna la chiave (es. "zucchetti") o "sconosciuto".
