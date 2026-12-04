@@ -1,5 +1,4 @@
 # Contratto unico tra tutti i parser e lo store.
-# I campi rispecchiano esattamente l'output di parse_busta_paga().
 
 SCHEMA_CANONICO <- list(
   file                   = NA_character_,

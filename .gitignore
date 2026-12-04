@@ -1,7 +1,12 @@
+# Dati personali: mai nel repo
+dati/*
 !dati/.gitkeep
+*.parquet
+*.pdf
+*.rds
+
+# R
 .Rproj.user/
 .Rhistory
 .RData
 .Renviron
-*.parquet
-*.pdf

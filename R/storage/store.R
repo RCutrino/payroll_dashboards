@@ -10,18 +10,35 @@
 
 STORE_FILE <- file.path(CARTELLA_DATI, "store.parquet")
 
+# ── Registro dei parser ────────────────────────────────────────────────────────
+# Chiave = valore restituito da rileva_software().
+# Ogni parser è una funzione f(path) che restituisce un data.frame con colonne
+# dello schema canonico; quelle mancanti vengono aggiunte come NA da
+# applica_schema_canonico().
+#
+# Per aggiungere un nuovo software di paghe:
+#   1. aggiungi chiave e regex in PATTERN_SOFTWARE (detector)
+#   2. scrivi parse_<software>(path) nella cartella dei parser
+#   3. aggiungi qui sotto la riga  <software> = parse_<software>
 PARSER_MAP <- list(
-  zucchetti    = parse_busta_paga,   # 03_parser.R
-  sconosciuto  = function(path) {
-    warning("Parser non disponibile per: ", basename(path))
-    applica_schema_canonico(data.frame(
-      file   = basename(path),
-      errore = "Software non riconosciuto"
-    ))
+  zucchetti   = parse_busta_paga,
+  sconosciuto = function(path) {
+    data.frame(
+      file          = basename(path),
+      tipo_busta    = "Sconosciuta",
+      datore_lavoro = "Sconosciuto",
+      errore        = "Software non riconosciuto o non supportato",
+      stringsAsFactors = FALSE
+    )
   }
-  # teamsystem  = parse_teamsystem,  # aggiungere quando disponibile
-  # inaz        = parse_inaz,        # aggiungere quando disponibile
 )
+
+# Sceglie il parser per un PDF; se il software non ha un parser, ripiega su "sconosciuto".
+.parser_per <- function(path) {
+  parser <- PARSER_MAP[[rileva_software(path)]]
+  if (is.null(parser)) PARSER_MAP[["sconosciuto"]] else parser
+}
+
 
 # ── helpers interni ────────────────────────────────────────────────────────────
 
@@ -47,7 +64,8 @@ PARSER_MAP <- list(
 
 # Sostituisce carica_tutti().
 # Restituisce un data.frame con solo le colonne canoniche (chiave interna esclusa).
-sincronizza_store <- function(paths, parser_fn = parse_busta_paga) {
+sincronizza_store <- function(paths, parser_fn = NULL) {
+  # parer_fn = NULL: rileva il software e usa il parser corrispondente
   chiavi <- setNames(vapply(paths, .chiave, character(1)), paths)
   store        <- .leggi_store()
   chiavi_store <- if (!is.null(store)) unique(store[["_chiave"]]) else character(0)
@@ -60,8 +78,9 @@ sincronizza_store <- function(paths, parser_fn = parse_busta_paga) {
   da_parsare <- paths[!chiavi %in% chiavi_store]
   nuovi <- if (length(da_parsare) > 0) {
     righe <- lapply(da_parsare, function(p) {
-      r <- parser_fn(p)
-      r <- applica_schema_canonico(r)   # 04_canonical
+      parser <- if (is.null(parser_fn)) .parser_per(p) else parser_fn
+      r <- parser(p)
+      r <- applica_schema_canonico(r)
       r[["_chiave"]] <- chiavi[[p]]
       r
     })

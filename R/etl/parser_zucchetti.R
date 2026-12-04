@@ -1,5 +1,5 @@
 # ══════════════════════════════════════════════════════════════════════════════
-#  PARSER ZUCCHETTI / EXPERIS — estrazione per RIGA (struttura a matrice)
+#  PARSER ZUCCHETTI
 # ══════════════════════════════════════════════════════════════════════════════
 
 # Converte importo italiano "1.234,56" o "1.234,56€" → 1234.56
