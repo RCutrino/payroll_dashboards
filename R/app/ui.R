@@ -548,7 +548,7 @@ ui <- page_navbar(
                 layout_columns(
                   col_widths = c(6, 6),
                   card(card_header("Netto annuale"), plotlyOutput("grafico_annuale_netto", height = "300px")),
-                  card(card_header("Confronto competenze / trattenute"), plotlyOutput("grafico_annuale_composizione", height = "300px"))
+                  card(card_header("Confronto trattenute"), plotlyOutput("grafico_annuale_composizione", height = "300px"))
                 ),
                 div(style = "height:16px"),
                 card(card_header("Riepilogo per anno"), DTOutput("tabella_anni"))
