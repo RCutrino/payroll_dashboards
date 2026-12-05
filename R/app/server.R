@@ -13,6 +13,15 @@ server <- function(input, output, session) {
     d[is.na(d$tipo_busta) | d$tipo_busta != "Sconosciuta", , drop = FALSE]
   })
 
+  # Mese a confronto: parte dall'ultima busta disponibile (una volta sola)
+  observeEvent(dati_raw(), {
+    d <- dati_raw()
+    req(!is.null(d), nrow(d) > 0)
+    ultimo <- d %>% filter(!is.na(data)) %>% arrange(data) %>% slice_tail(n = 1)
+    req(nrow(ultimo) > 0)
+    updateRadioButtons(session, "filtro_mese_confronto", selected = ultimo$mese_num)
+  }, once = TRUE)
+
   dati <- reactive({
     d <- dati_raw()
     req(!is.null(d), nrow(d) > 0)
@@ -437,14 +446,24 @@ server <- function(input, output, session) {
     
     voci <- c("Netto", "Contributi INPS", "IRPEF", "Contributo fondo", "Altre trattenute")
     vals <- pmax(c(netto_m, contr_m, irpef_m, fondo_m, altro_m), 0)
+    # etichette % solo sulle fette sopra il 4%, le altre restano nella legenda e nel tooltip
+    quota <- if (sum(vals) > 0) vals / sum(vals) else rep(0, length(vals))
+    etichette <- ifelse(quota >= 0.04, paste0(round(quota * 100, 1), "%"), "")
     
     plot_ly(labels = voci, values = vals, type = "pie", hole = .5,
             marker = list(colors = c(COLORI$netto, COLORI$contributi, COLORI$irpef, "#4CAF50", COLORI$altro),
                           line = list(color = "#fff", width = 2)),
-            textinfo = "percent", hoverinfo = "label+value",
+            text = etichette, 
+            textinfo = "text", 
+            textposition = "inside", 
+            hoverinfo = "label+value",
             hovertemplate = paste0("<b>%{label}</b><br>", EURO, " %{value:,.2f}<extra></extra>")) %>%
-      layout(showlegend = TRUE, legend = list(orientation = "h", y = -.1),
-             margin = list(t = 10, b = 10, l = 10, r = 10)) %>%
+      layout(showlegend = TRUE, 
+            legend = list(orientation = "v", 
+                          x = 1, xanchor = "left", 
+                          y = 0.5, yanchor = "middle",
+                          font = list(size = 11)),
+            margin = list(t = 10, b = 10, l = 10, r = 10)) %>%
       config(displayModeBar = FALSE)
   })
   
@@ -454,10 +473,11 @@ server <- function(input, output, session) {
     da <- d %>% 
       filter(!is.na(anno)) %>% 
       group_by(anno) %>%
-      summarise(netto_tot = sum(netto, na.rm = TRUE), .groups = "drop")
+      summarise(netto_tot = sum(netto, na.rm = TRUE), n_bp = n(), .groups = "drop")
     if (nrow(da) == 0) return(plotly_empty())
     p <- ggplot(da, aes(x = factor(anno), y = netto_tot,
-                        text = paste0(anno, "<br>", fmt_eur(netto_tot)))) +
+                        text = paste0(anno, "<br>", fmt_eur(netto_tot), "<br>",
+                                      n_bp, ifelse(n_bp == 1, " busta", " buste")))) +
       geom_col(fill = COLORI$netto, alpha = .85) +
       scale_y_continuous(labels = label_dollar(prefix = EURO, big.mark = ".", decimal.mark = ",")) +
       labs(x = NULL, y = NULL) +
@@ -564,15 +584,15 @@ server <- function(input, output, session) {
         `IRPEF` = fmt_eur(sum(irpef, na.rm = TRUE)),
         `Contributo fondo` = fmt_eur(sum(.fondo, na.rm = TRUE)),
         `Altre trattenute` = fmt_eur(pmax(sum(.altre, na.rm = TRUE), 0)),
-        `Ferie + Permessi + Ex fest. (maturati)` =fmt_ore(
+        `Ore maturate` =fmt_ore(
           coalesce(valore_fine_anno(ferie_maturate, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(permessi_maturati, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(exfest_maturate, mese_num, tipo_busta),0)),
-        `Ferie + Permessi + Ex fest. (goduti)` =fmt_ore(
+        `Ore godute` =fmt_ore(
           coalesce(valore_fine_anno(ferie_godute, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(permessi_goduti, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(exfest_godute, mese_num, tipo_busta),0)),
-        `Ferie + Permessi + Ex fest. (restanti)` =fmt_ore(
+        `Ore restanti` =fmt_ore(
           coalesce(valore_fine_anno(ferie_maturate, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(permessi_maturati, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(exfest_maturate, mese_num, tipo_busta),0) -
