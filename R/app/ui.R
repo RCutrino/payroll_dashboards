@@ -252,7 +252,7 @@ ui <- page_navbar(
       line-height: 1.15;
       font-weight: 750;
       color: #253142;
-      margin: 8px 0 14px;
+      margin: 0;
     }
 
     .section-subtitle {
@@ -260,6 +260,14 @@ ui <- page_navbar(
       font-size: .75rem;
       color: #98A2B3;
       line-height: 1.2;
+    }
+
+    /* Titolo di sezione usato nella scheda TFR */
+    .sezione-titolo {
+      font-size: 1rem;
+      font-weight: 750;
+      color: #253142;
+      margin: 8px 0 14px;
     }
 
 
@@ -423,6 +431,35 @@ ui <- page_navbar(
         display: none;
       }
     }
+
+
+    /* =========================================================
+       BARRA SUPERIORE E PAGINAZIONE
+       ========================================================= */
+
+    /* Barra superiore: blu dell'app, scheda attiva ben leggibile */
+    .navbar { background-color: #1976D2 !important; }
+    .navbar .navbar-brand,
+    .navbar .nav-link { color: rgba(255, 255, 255, .80) !important; }
+    .navbar .nav-link:hover { color: #fff !important; }
+    .navbar .nav-link.active {
+      color: #fff !important;
+      font-weight: 700;
+      border-bottom: 2px solid #fff;
+    }
+
+    /* Paginazione tabelle: blu invece del verde */
+    .dataTables_wrapper .paginate_button.current,
+    .dataTables_wrapper .paginate_button.current:hover,
+    .page-item.active .page-link {
+      background: #2196F3 !important;
+      border-color: #2196F3 !important;
+      color: #fff !important;
+    }
+    .dataTables_wrapper .paginate_button:not(.current),
+    .page-link {
+      color: #1976D2 !important;
+    }
   "))),
   
   # ── TAB 1: DASHBOARD ──────────────────────────────────────────────────────
@@ -520,24 +557,32 @@ ui <- page_navbar(
                   uiOutput("kpi_dash_tfr_fondo")
                 )
               ),
-              div(class = "sezione-titolo", "🏖️ Ferie, permessi ed ex festività"),
-              layout_columns(
-                col_widths = c(4, 4, 4),
-                uiOutput("kpi_dash_ferie_maturate"),
-                uiOutput("kpi_dash_ferie_godute"),
-                uiOutput("kpi_dash_ferie_rimanenti")
-              ),
-              layout_columns(
-                col_widths = c(4, 4, 4),
-                uiOutput("kpi_dash_exfest_maturate"),
-                uiOutput("kpi_dash_exfest_godute"),
-                uiOutput("kpi_dash_exfest_rimanenti")
-              ),
-              layout_columns(
-                col_widths = c(4, 4, 4),
-                uiOutput("kpi_dash_permessi_maturati"),
-                uiOutput("kpi_dash_permessi_goduti"),
-                uiOutput("kpi_dash_permessi_rimanenti")
+              div(
+                class = "dashboard-section",
+                div(
+                  class = "section-header",
+                  div(
+                    class = "section-header-main",
+                    div(class = "section-icon", "🏖️"),
+                    div(
+                      div(class = "section-title" , "Ferie, permessi ed ex festività"),
+                      div(class = "section-subtitle", "Totale dalla prima all'ultima busta")
+                      )
+                    )
+                  ),
+                layout_columns(
+                  col_widths = c(4, 4, 4),
+                  gap = "16px",
+                  uiOutput("kpi_dash_ferie_maturate"),
+                  uiOutput("kpi_dash_ferie_godute"),
+                  uiOutput("kpi_dash_ferie_rimanenti"),
+                  uiOutput("kpi_dash_exfest_maturate"),
+                  uiOutput("kpi_dash_exfest_godute"),
+                  uiOutput("kpi_dash_exfest_rimanenti"),
+                  uiOutput("kpi_dash_permessi_maturati"),
+                  uiOutput("kpi_dash_permessi_goduti"),
+                  uiOutput("kpi_dash_permessi_rimanenti")
+                )
               )
             )
   ),
@@ -551,7 +596,7 @@ ui <- page_navbar(
                   card(card_header("Confronto trattenute"), plotlyOutput("grafico_annuale_composizione", height = "300px"))
                 ),
                 div(style = "height:16px"),
-                card(card_header("Riepilogo per anno"), DTOutput("tabella_anni"))
+                card(card_header("Riepilogo per anno (ore = ferie + permessi + ex festività)"), DTOutput("tabella_anni"))
             )
   ),
   
