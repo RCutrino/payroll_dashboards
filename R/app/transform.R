@@ -40,3 +40,33 @@ trasforma_dati <- function(d) {
   
   d
 }
+
+prepara_tfr_azienda <- function(d) {
+  if (is.null(d) || nrow(d) == 0) return(d)
+  dicembre <- d %>%
+    filter(mese_num == 12, tipo_busta != "13ª", !is.na(anno)) %>%
+    group_by(anno) %>%
+    slice_tail(n = 1) %>%
+    ungroup() %>%
+    select(
+      anno,
+      dec_tfr_fondo_apertura = tfr_fondo_apertura,
+      dec_tfr_rivalutazione = tfr_rivalutazione,
+      dec_tfr_imp_rival = tfr_imp_rival
+    )
+  d %>%
+    left_join(dicembre, by = "anno") %>%
+    mutate(
+      visual_tfr_quota_mese = tfr_quota_mese_azienda,
+      visual_tfr_quota_cum = tfr_quota_azienda_cum,
+      visual_fondo = if_else(tipo_busta == "13ª",
+                             dec_tfr_fondo_apertura, tfr_fondo_apertura),
+      visual_rivalutazione = if_else(tipo_busta == "13ª",
+                                     dec_tfr_rivalutazione, tfr_rivalutazione),
+      visual_imp_rival = if_else(tipo_busta == "13ª",
+                                 dec_tfr_imp_rival, tfr_imp_rival),
+      visual_tfr_azienda = coalesce(tfr_quota_azienda_cum, 0) +
+        coalesce(visual_fondo, 0) + coalesce(visual_rivalutazione, 0) -
+        coalesce(visual_imp_rival, 0)
+    )
+}

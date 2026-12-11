@@ -270,6 +270,9 @@ trova_data_busta <- function(righe_per_pagina, nome_file) {
   mf <- str_match(basename(nome_file), "^(\\d{2})-(\\d{1,2})")
   if (!is.na(mf[1, 1])) {
     anno <- 2000 + as.integer(mf[1, 2]); mese <- as.integer(mf[1, 3])
+    if (mese == 13L && str_detect(tolower(basename(nome_file)), "^\\d{2}-13\\s*ma")) {
+      return(make_date(anno, 12, 1))
+    }
     if (mese >= 1 && mese <= 12) return(make_date(anno, mese, 1))
   }
   as.Date(NA)

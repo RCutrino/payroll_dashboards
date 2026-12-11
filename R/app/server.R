@@ -232,7 +232,9 @@ server <- function(input, output, session) {
     kpi_card("", "Ex fest. rimanenti", fmt_giorni(r$exf_mat - r$exf_god), "⏳", "#AB47BC")
   })
   
-  # ── Grafico crescita fondo (3 livelli: TFR trasferito, tuo, azienda) ───
+  # ── Grafico fondo: crescita cumulata + fasce trimestrali ──────────────────────
+  # Area impilata (TFR trasferito, versato da te, versato azienda). 
+  # Fascia trimestrale con totale versato al fondo, etichetta T1/T2/T3/T4 anno.
   output$grafico_tfr_cumulato <- renderPlotly({
     d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
     d <- d %>% 
@@ -244,11 +246,39 @@ server <- function(input, output, session) {
         liv3_totale  = liv2_te + fondo_azienda_cum        # + contributo azienda
       )
     if (nrow(d) == 0) return(plotly_empty())
-    
-    anno_inizio <- year(min(d$data[d$liv3_totale > 0]))
-    d <- d %>%
-      filter(data >= as.Date(paste0(anno_inizio, "-01-01")))
-    
+    # Parte il primo mese dell'anno del primo versamento
+    inizio <- year(min(d$data[d$liv3_totale > 0]))
+    d <- d %>% filter(data >= as.Date(paste0(inizio, "-01-01")))
+    # Fasce trimestrali: stessi criteri della tabella "Versamenti trimestrali".
+    trim <- d %>%
+      mutate(trim_num = ceiling(mese_num / 3)) %>%
+      group_by(anno, trim_num) %>%
+      summarise(
+        ultimo_dato = max(data),
+        tfr_trasf   = sum(coalesce(fondo_tfr_mese, 0)),
+        versato     = sum(coalesce(fondo_tfr_mese, 0) + coalesce(fondo_base_dipendente, 0) +
+                            coalesce(fondo_volontario, 0) + coalesce(fondo_base_azienda, 0)),
+        .groups = "drop"
+      ) %>%
+      filter(tfr_trasf > 0) %>%
+      mutate(
+        x0 = pmax(as.Date(sprintf("%d-%02d-01", as.integer(anno), as.integer((trim_num - 1) * 3 + 1))),
+                  min(d$data)),
+        x1 = pmin(as.Date(sprintf("%d-%02d-01", as.integer(anno), as.integer((trim_num - 1) * 3 + 3))),
+                  ultimo_dato),
+        centro = x0 + floor(as.numeric(x1 - x0) / 2),
+        testo  = paste0("T", trim_num, " ", anno, "<br><b>+ ", EURO, "\u00A0",
+                        format(round(versato), big.mark = ".", decimal.mark = ","), "</b>")
+      )
+    fasce <- lapply(seq_len(nrow(trim)), function(i) list(
+      type = "rect", xref = "x", yref = "paper",
+      x0 = format(trim$x0[i]), x1 = format(trim$x1[i]), y0 = 0, y1 = 1,
+      fillcolor = "rgba(11,11,11,0.05)", line = list(width = 0), layer = "below"
+    ))
+    etichette <- lapply(seq_len(nrow(trim)), function(i) list(
+      x = format(trim$centro[i]), y = 1, xref = "x", yref = "paper", yanchor = "bottom",
+      text = trim$testo[i], showarrow = FALSE, font = list(size = 12, color = "#344054")
+    ))
     plot_ly(d, x = ~data) %>%
       add_trace(
         y = ~liv1_tfr, name = "TFR trasferito", type = "scatter", mode = "lines",
@@ -272,10 +302,12 @@ server <- function(input, output, session) {
         hoverinfo = "text"
       ) %>%
       layout(
+        shapes = fasce,
+        annotations = etichette,
         yaxis = list(title = "", rangemode = "tozero"),
         xaxis = list(title = ""),
         legend = list(orientation = "h", y = -0.15),
-        margin = list(t = 10)
+        margin = list(t = 50)
       ) %>%
       config(displayModeBar = FALSE)
   })
@@ -283,22 +315,106 @@ server <- function(input, output, session) {
   # ── Grafico andamento TFR in azienda nel tempo ───────────────────────────────
   output$grafico_tfr_azienda <- renderPlotly({
     d <- dati(); req(!is.null(d), nrow(d) > 0)
+    d <- prepara_tfr_azienda(d)
     d <- d %>% 
-      filter(!is.na(data), !is.na(tfr_azienda)) %>% 
-      arrange(data, file)
+      filter(!is.na(data), !is.na(visual_tfr_azienda)) %>%
+      arrange(data, ordine_periodo, file)
     if (nrow(d) == 0) return(plotly_empty())
-    
-    plot_ly(d, x = ~data, y = ~tfr_azienda, type = "scatter", mode = "lines+markers",
+    d_31_12 <- dati_raw()
+    if (!is.null(input$filtro_datore) && input$filtro_datore != "Tutti") {
+      d_31_12 <- d_31_12 %>% filter(datore_lavoro == input$filtro_datore)
+    }
+    d_31_12 <- prepara_tfr_azienda(d_31_12)
+    anni <- d_31_12 %>%
+      filter(!is.na(anno), tipo_busta != "13ª", !is.na(visual_tfr_azienda)) %>%
+      pull(anno)
+    anno_inizio <- if (length(anni) > 0) min(anni) else NA_integer_
+    anno_corrente <- if (length(anni) > 0) max(anni) else NA_integer_
+    saldo_da_ultima_busta <- d_31_12 %>%
+      filter(!is.na(data), !is.na(anno), tipo_busta != "13ª",
+             !is.na(visual_tfr_azienda)) %>%
+      arrange(desc(ordine_periodo), desc(data), file) %>%
+      group_by(anno) %>%
+      slice_head(n = 1) %>%
+      ungroup() %>%
+      transmute(anno, fondo_31_12_ultima = visual_tfr_azienda)
+    saldo_da_13 <- d_31_12 %>%
+      filter(!is.na(anno), tipo_busta == "13ª", !is.na(visual_tfr_azienda)) %>%
+      arrange(desc(data), file) %>%
+      group_by(anno) %>%
+      slice_head(n = 1) %>%
+      ungroup() %>%
+      transmute(anno, fondo_31_12_13 = visual_tfr_azienda)
+    saldi_31_12 <- full_join(saldo_da_ultima_busta, saldo_da_13, by = "anno") %>%
+      mutate(
+        fondo_31_12 = if_else(
+          anno == anno_corrente & is.na(fondo_31_12_13),
+          NA_real_,
+          coalesce(fondo_31_12_13, fondo_31_12_ultima)
+        )
+      ) %>%
+      select(anno, fondo_31_12) %>%
+      arrange(anno) %>%
+      mutate(
+        fondo_31_12_precedente = if_else(
+          lag(anno) == anno - 1L, lag(fondo_31_12), NA_real_
+        )
+      ) %>%
+      select(anno, fondo_31_12, fondo_31_12_precedente)
+    annuo <- d %>%
+      filter(!is.na(anno)) %>%
+      arrange(desc(ordine_periodo), desc(data), file) %>%
+      group_by(anno) %>%
+      slice_head(n = 1) %>%
+      ungroup() %>%
+      transmute(anno, ultimo_dato = data, saldo_ultimo_mese = visual_tfr_azienda) %>%
+      left_join(saldi_31_12, by = "anno") %>%
+      mutate(
+        variazione = case_when(
+          !is.na(fondo_31_12) & !is.na(fondo_31_12_precedente) ~
+            fondo_31_12 - fondo_31_12_precedente,
+          !is.na(fondo_31_12) & anno == anno_inizio ~ fondo_31_12,
+          is.na(fondo_31_12) & anno == anno_corrente &
+            !is.na(fondo_31_12_precedente) ~
+            saldo_ultimo_mese - fondo_31_12_precedente,
+          is.na(fondo_31_12) & anno == anno_corrente &
+            anno == anno_inizio ~ saldo_ultimo_mese,
+          TRUE ~ NA_real_
+        ),
+        x0 = pmax(as.Date(sprintf("%d-01-01", as.integer(anno))), min(d$data)),
+        x1 = pmin(as.Date(sprintf("%d-12-31", as.integer(anno))), ultimo_dato),
+        centro = x0 + floor(as.numeric(x1 - x0) / 2),
+        testo = paste0(
+          anno, "<br><b>",
+          if_else(anno == anno_corrente & is.na(fondo_31_12),
+                  "Var. ultimo mese: ", "Var.: "),
+          if_else(!is.na(variazione) & variazione > 0, "+ ", ""),
+          if_else(is.na(variazione), "n.d.", fmt_eur(variazione)),
+          "<br>F.do 31/12: ", fmt_eur(fondo_31_12), "</b>"
+        )
+      )
+    fasce <- lapply(seq_len(nrow(annuo)), function(i) list(
+      type = "rect", xref = "x", yref = "paper",
+      x0 = format(annuo$x0[i]), x1 = format(annuo$x1[i]), y0 = 0, y1 = 1,
+      fillcolor = "rgba(11,11,11,0.05)", line = list(width = 0), layer = "below"
+    ))
+    etichette <- lapply(seq_len(nrow(annuo)), function(i) list(
+      x = format(annuo$centro[i]), y = 1, xref = "x", yref = "paper", yanchor = "bottom",
+      text = annuo$testo[i], showarrow = FALSE, font = list(size = 12, color = "#344054")
+    ))
+    plot_ly(d, x = ~data, y = ~visual_tfr_azienda, type = "scatter", mode = "lines+markers",
             fill = "tozeroy", fillcolor = "rgba(255,152,0,0.35)",
             line = list(color = "#FF9800", width = 2),
             marker = list(color = "#FF9800", size = 6),
-            text = ~paste0(mese_label, "<br>TFR in azienda: ", fmt_eur(tfr_azienda)),
+            text = ~paste0(mese_label, "<br>TFR in azienda: ", fmt_eur(visual_tfr_azienda)),
             hoverinfo = "text"
     ) %>%
       layout(
+        shapes = fasce,
+        annotations = etichette,
         yaxis = list(title = "", rangemode = "tozero"),
         xaxis = list(title = ""),
-        margin = list(t = 10)
+        margin = list(t = 50)
       ) %>%
       config(displayModeBar = FALSE)
   })
@@ -323,35 +439,7 @@ server <- function(input, output, session) {
   
   output$tabella_tfr_azienda <- renderDT({
     d <- dati(); req(!is.null(d), nrow(d) > 0)
-    # Recupera la riga di dicembre per ogni anno.
-    dicembre <- d %>%
-      filter(mese_num == 12, tipo_busta != "13ª", !is.na(anno)) %>%
-      group_by(anno) %>%
-      slice_tail(n = 1) %>%
-      ungroup() %>%
-      select(
-        anno,
-        dec_tfr_fondo_apertura      = tfr_fondo_apertura,
-        dec_tfr_rivalutazione       = tfr_rivalutazione,
-        dec_tfr_imp_rival           = tfr_imp_rival,
-        dec_tfr_azienda             = tfr_azienda
-      )
-    tab <- d %>%
-      left_join(dicembre, by = "anno") %>%
-      mutate(
-        visual_tfr_quota_mese = tfr_quota_mese_azienda,
-        visual_tfr_quota_cum = tfr_quota_azienda_cum,
-        visual_fondo = if_else(tipo_busta == "13ª",
-                               dec_tfr_fondo_apertura, tfr_fondo_apertura),
-        visual_rivalutazione = if_else(tipo_busta == "13ª",
-                                       dec_tfr_rivalutazione, tfr_rivalutazione
-        ),
-        visual_imp_rival = if_else(tipo_busta == "13ª",
-                                   dec_tfr_imp_rival, tfr_imp_rival
-        ),
-        visual_tfr_azienda = (coalesce(tfr_quota_azienda_cum,0) + coalesce(visual_fondo,0) 
-                              + coalesce(visual_rivalutazione,0) - coalesce(visual_imp_rival,0))
-      ) %>%
+    tab <- prepara_tfr_azienda(d) %>%
       arrange(desc(anno), desc(ordine_periodo), desc(data), file) %>%
       transmute( Mese = mese_label, Tipo = tipo_busta, Azienda = datore_lavoro,
                  `Quota mensile T.F.R.` = fmt_eur(visual_tfr_quota_mese),
