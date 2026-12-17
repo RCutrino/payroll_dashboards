@@ -559,18 +559,33 @@ server <- function(input, output, session) {
   output$grafico_annuale_netto <- renderPlotly({
     d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
     da <- d %>% 
-      filter(!is.na(anno)) %>% 
+      filter(!is.na(anno), is.finite(netto)) %>%
       group_by(anno) %>%
-      summarise(netto_tot = sum(netto, na.rm = TRUE), n_bp = n(), .groups = "drop")
+      summarise(netto_tot = sum(netto),
+                trasferta_tot = sum(coalesce(trasferta, 0)),
+                rimborso_tot = sum(coalesce(rimborso_note_spese, 0)),
+                n_bp = n(), .groups = "drop") %>%
+      transmute(anno, netto_tot, n_bp,
+                `Netto senza trasferte/rimborsi` = netto_tot - trasferta_tot - rimborso_tot,
+                Trasferta = trasferta_tot,
+                `Rimborso note spese` = rimborso_tot) %>%
+      pivot_longer(-c(anno, netto_tot, n_bp), names_to = "voce", values_to = "importo") %>%
+      mutate(voce = factor(voce, levels = c("Netto senza trasferte/rimborsi",
+                                            "Trasferta", "Rimborso note spese")),
+             tooltip = paste0(anno, " — ", as.character(voce), "<br>",
+                              fmt_eur(importo), "<br>Netto totale: ",
+                              fmt_eur(netto_tot), "<br>", n_bp,
+                              ifelse(n_bp == 1, " busta", " buste")))
     if (nrow(da) == 0) return(plotly_empty())
-    p <- ggplot(da, aes(x = factor(anno), y = netto_tot,
-                        text = paste0(anno, "<br>", fmt_eur(netto_tot), "<br>",
-                                      n_bp, ifelse(n_bp == 1, " busta", " buste")))) +
-      geom_col(fill = COLORI$netto, alpha = .85) +
+    p <- ggplot(da, aes(x = factor(anno), y = importo, fill = voce, text = tooltip)) +
+      geom_col(position = position_stack(reverse = TRUE), alpha = .85) +
+      scale_fill_manual(values = c("Netto senza trasferte/rimborsi" = COLORI$netto,
+                                   "Trasferta" = COLORI$trasferta,
+                                   "Rimborso note spese" = COLORI$rimborso)) +
       scale_y_continuous(labels = label_dollar(prefix = EURO, big.mark = ".", decimal.mark = ",")) +
-      labs(x = NULL, y = NULL) +
+      labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
-      theme(panel.grid.minor = element_blank())
+      theme(legend.position = "bottom", panel.grid.minor = element_blank())
     ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
   })
   
@@ -611,16 +626,34 @@ server <- function(input, output, session) {
   })
   
   output$grafico_mese_netto <- renderPlotly({
-    da <- dati_mese() %>% group_by(anno) %>%
-      summarise(netto_tot = sum(netto, na.rm = TRUE), .groups = "drop")
+    da <- dati_mese() %>%
+      filter(is.finite(netto)) %>%
+      group_by(anno) %>%
+      summarise(netto_tot = sum(netto),
+                trasferta_tot = sum(coalesce(trasferta, 0)),
+                rimborso_tot = sum(coalesce(rimborso_note_spese, 0)),
+                n_bp = n(), .groups = "drop") %>%
+      transmute(anno, netto_tot, n_bp,
+                `Netto senza trasferte/rimborsi` = netto_tot - trasferta_tot - rimborso_tot,
+                Trasferta = trasferta_tot,
+                `Rimborso note spese` = rimborso_tot) %>%
+      pivot_longer(-c(anno, netto_tot, n_bp), names_to = "voce", values_to = "importo") %>%
+      mutate(voce = factor(voce, levels = c("Netto senza trasferte/rimborsi",
+                                            "Trasferta", "Rimborso note spese")),
+             tooltip = paste0(anno, " — ", as.character(voce), "<br>",
+                              fmt_eur(importo), "<br>Netto totale: ",
+                              fmt_eur(netto_tot), "<br>", n_bp,
+                              ifelse(n_bp == 1, " busta", " buste")))
     if (nrow(da) == 0) return(plotly_empty())
-    p <- ggplot(da, aes(x = factor(anno), y = netto_tot,
-                        text = paste0(anno, "<br>", fmt_eur(netto_tot)))) +
-      geom_col(fill = COLORI$netto, alpha = .85) +
+    p <- ggplot(da, aes(x = factor(anno), y = importo, fill = voce, text = tooltip)) +
+      geom_col(position = position_stack(reverse = TRUE), alpha = .85) +
+      scale_fill_manual(values = c("Netto senza trasferte/rimborsi" = COLORI$netto,
+                                   "Trasferta" = COLORI$trasferta,
+                                   "Rimborso note spese" = COLORI$rimborso)) +
       scale_y_continuous(labels = label_dollar(prefix = EURO, big.mark = ".", decimal.mark = ",")) +
-      labs(x = NULL, y = NULL) +
+      labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
-      theme(panel.grid.minor = element_blank())
+      theme(legend.position = "bottom", panel.grid.minor = element_blank())
     ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
   })
   
@@ -666,6 +699,8 @@ server <- function(input, output, session) {
         `N. BP` = n(),
         `Netto tot.` = fmt_eur(sum(netto, na.rm = TRUE)),
         `Netto medio` = fmt_eur(media_sicura(netto)),
+        `Trasferta (nel netto)` = fmt_eur(sum(trasferta, na.rm = TRUE)),
+        `Rimborso note spese (nel netto)` = fmt_eur(sum(rimborso_note_spese, na.rm = TRUE)),
         `Totale competenze` = fmt_eur(sum(lordo, na.rm = TRUE)),
         `Totale trattenute` = fmt_eur(sum(trattenute, na.rm = TRUE)),
         `Contributi IVS` = fmt_eur(sum(contributi, na.rm = TRUE)),
@@ -705,6 +740,8 @@ server <- function(input, output, session) {
         Datore             = datore_lavoro,
         Tipo               = tipo_busta,
         Netto              = fmt_eur(netto),
+        `Trasferta (nel netto)` = fmt_eur(trasferta),
+        `Rimborso note spese (nel netto)` = fmt_eur(rimborso_note_spese),
         `Tot. competenze`  = fmt_eur(lordo),
         `Tot. trattenute`  = fmt_eur(trattenute),
         `Contrib. IVS`     = fmt_eur(contributi),

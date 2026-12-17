@@ -21,7 +21,9 @@ COLORI <- list(
   lordo      = "#90CAF9",
   contributi = "#EF5350",
   irpef      = "#AB47BC",
-  altro      = "#B0BEC5"
+  altro      = "#B0BEC5",
+  trasferta  = "#FFB74D",
+  rimborso   = "#66BB6A"
 )
 
 EURO <- intToUtf8(8364)

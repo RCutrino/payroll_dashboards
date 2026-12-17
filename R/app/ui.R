@@ -592,7 +592,7 @@ ui <- page_navbar(
             div(style = "max-width:1300px; margin:0 auto; padding:20px",
                 layout_columns(
                   col_widths = c(6, 6),
-                  card(card_header("Netto annuale"), plotlyOutput("grafico_annuale_netto", height = "300px")),
+                  card(card_header("Composizione del netto annuale"), plotlyOutput("grafico_annuale_netto", height = "300px")),
                   card(card_header("Confronto trattenute"), plotlyOutput("grafico_annuale_composizione", height = "300px"))
                 ),
                 div(style = "height:16px"),
@@ -616,7 +616,7 @@ ui <- page_navbar(
                 ),
                 layout_columns(
                   col_widths = c(6, 6),
-                  card(card_header("Netto del mese, per anno"), plotlyOutput("grafico_mese_netto", height = "300px")),
+                  card(card_header("Composizione del netto del mese, per anno"), plotlyOutput("grafico_mese_netto", height = "300px")),
                   card(card_header("Composizione trattenute, per anno"), plotlyOutput("grafico_mese_trattenute", height = "300px"))
                 ),
                 div(style = "height:16px"),
