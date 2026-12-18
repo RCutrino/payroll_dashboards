@@ -1,0 +1,128 @@
+# Dashboard Buste Paga
+
+Dashboard locale in R/Shiny che legge le buste paga in PDF e le trasforma in
+tabelle e grafici: andamento di netto e lordo, trattenute, ferie e permessi,
+TFR, confronto tra mesi e anni.
+
+**Tutto resta sul tuo computer.** L'app non invia dati a nessun servizio
+esterno: legge i PDF da una cartella locale e salva i risultati in un file
+locale.
+
+## Cosa mostra
+
+| Scheda | Contenuto |
+|---|---|
+| **Dashboard** | Netto medio e totale, totale competenze, numero di buste, TFR in azienda e investimento nel fondo, saldo di ferie, permessi ed ex festività, grafico del netto mensile, grafico della composizione media dello stipendio |
+| **Anno per anno** | Riepilogo annuale e confronto tra anni (netto e trattenute) |
+| **Mese per mese** | Dettaglio di ogni busta, grafico di confronto del mese tra anni (netto e trattenute)|
+| **TFR** | Grafici di investimento in Fondo e Azienda, dettagli su investimenti nel fondo (mensile e trimestrale), dettagli TFR in azienda |
+| **Diagnosi** | Dati estratti da ogni PDF, eventuali errori di lettura, testo grezzo del PDF, pulsante per svuotare la cache |
+
+### Nota sulla mensilità di dicembre e il TFR in azienda
+
+Se la busta della 13ª è già disponibile, ma manca quella di dicembre, il
+grafico e la tabella TFR in azienda possono non mostrare i dati relativi al
+fondo. Questi valori vengono riportati nella busta paga di dicembre: una volta
+importato il cedolino di dicembre, saranno disponibili nella scheda TFR.
+
+## Formati supportati
+
+Al momento è supportato un solo formato: le buste paga **Zucchetti**
+(il parser legge le righe del PDF per etichetta e posizione, non le coordinate
+fisse). Buste di altri software paghe non vengono lette correttamente.
+
+Il parser è in `R/etl/parser_zucchetti.R`. Se la tua busta ha un layout
+diverso, la scheda **Diagnosi** mostra quali valori mancano.
+
+## Requisiti
+
+- R installato ([cran.r-project.org](https://cran.r-project.org/))
+- Pacchetti R: `shiny`, `bslib`, `pdftools`, `dplyr`, `ggplot2`, `plotly`,
+  `lubridate`, `stringr`, `scales`, `DT`, `tidyr`, `arrow`
+
+I pacchetti mancanti vengono installati al primo avvio (serve una connessione
+a internet solo in quel momento).
+
+## Avvio
+
+1. Scarica o clona il progetto:
+   ```
+   git clone <url-del-repo>
+   ```
+2. Metti i tuoi PDF in `dati/buste_paga/`.
+3. Avvia l'app:
+   - **Windows**: doppio click su `Avvia Dashboard.bat`. Cerca R da solo e
+     apre la dashboard nel browser. Non chiudere la finestra nera finché usi
+     l'app.
+   - **Mac / Linux**: dalla cartella del progetto
+     ```
+     Rscript -e "shiny::runApp('app.R', launch.browser = TRUE)"
+     ```
+
+Il primo avvio è più lento perché legge tutti i PDF. Poi vengono riletti solo
+i file nuovi o modificati.
+
+Per aggiungere nuove buste: copiale in `dati/buste_paga/` e riavvia l'app.
+
+## Struttura del progetto
+
+```
+app.R                 punto di ingresso
+Avvia Dashboard.bat   avvio con doppio click (Windows)
+R/
+  config.R            pacchetti, colori, percorsi
+  etl/                lettura dei PDF e normalizzazione dei dati
+  storage/            import e archivio locale (store.parquet)
+  app/                interfaccia e logica Shiny
+dati/                 PDF e archivio locale (esclusi da git)
+```
+
+I dati estratti vengono salvati in `dati/store.parquet`. Se cambia lo schema
+dei dati (nuove colonne), l'archivio viene ricostruito da solo al successivo
+avvio. Se i valori sembrano vecchi o incoerenti, usa **Svuota store** nella
+scheda Diagnosi e riavvia.
+
+## Privacy
+
+Le buste paga contengono dati personali e sensibili (nome, codice fiscale,
+IBAN, importi).
+
+- La cartella `dati/` è nel `.gitignore`: **non committare mai** PDF, file
+  `.parquet` o output di debug.
+- Se segnali un problema, non allegare buste vere. Descrivi il layout
+  (etichette e ordine delle righe) con valori inventati.
+- Se un file con dati reali è già finito in un commit, rimuoverlo con un
+  commit successivo non basta: resta nella cronologia di git.
+
+## Aggiungere un nuovo formato di busta
+
+L'app sceglie il parser in automatico, in base al software che ha generato il PDF:
+
+1. **Riconoscimento**: in `PATTERN_SOFTWARE` (file del detector) aggiungi una
+   chiave e una regex che compaia in ogni pagina della busta (es. il piè di pagina).
+2. **Parser**: scrivi `parse_<software>(path)`, che legge il PDF e restituisce un
+   `data.frame` con le colonne dello schema canonico (`SCHEMA_CANONICO` in
+   `canonical.R`). Le colonne che il formato non fornisce possono mancare:
+   vengono riempite con `NA`.
+3. **Registro**: in `PARSER_MAP` (`R/storage/store.R`) aggiungi
+   `<software> = parse_<software>`.
+
+I PDF di un software non riconosciuto non bloccano l'app: compaiono nella scheda
+Diagnosi con l'errore "Software non riconosciuto o non supportato".
+
+## Problemi noti
+
+- Il parser supporta solo il layout Zucchetti.
+- I PDF non riconosciuti sono esclusi da KPI, grafici e tabelle e compaiono solo
+  nella scheda Diagnosi.
+- Il KPI "Crescita del netto" appare solo se i due anni più recenti sono consecutivi,
+  hanno tutti i 12 mesi e lo stesso numero di buste.
+- Ferie e permessi sono convertiti in giorni con `ORE_GIORNO` (default 8) in
+  `R/config.R`: modificalo se il tuo contratto usa una giornata diversa.
+- Se un valore non viene trovato nel PDF, la riga è segnalata nella scheda
+  Diagnosi. Per l'IRPEF, un valore assente viene registrato come 0.
+
+## Licenza
+
+Non ancora definita. Finché non viene aggiunto un file `LICENSE`, il codice è
+visibile ma non è concesso il riuso.

@@ -468,21 +468,21 @@ server <- function(input, output, session) {
       summarise(
         `Mesi inclusi`         = paste(mese_label, collapse = ", "),
         `TFR trasferito`       = sum(coalesce(fondo_tfr_mese, 0)),
-        `Contrib. base (tuo)`  = sum(coalesce(fondo_base_dipendente, 0)),
-        `Contrib. volontario`  = sum(coalesce(fondo_volontario, 0)),
+        `Contributo personale` = sum(
+          coalesce(fondo_base_dipendente, 0) + coalesce(fondo_volontario, 0)
+        ),
         `Contrib. azienda`     = sum(coalesce(fondo_base_azienda, 0)),
         .groups = "drop"
       ) %>%
       mutate(`Totale versato al fondo` =
-               `TFR trasferito` + `Contrib. base (tuo)` + `Contrib. volontario` + `Contrib. azienda`) %>%
+               `TFR trasferito` + `Contributo personale` + `Contrib. azienda`) %>%
       arrange(desc(anno), desc(trimestre_num)) %>%
       filter(`TFR trasferito` > 0) %>%
       transmute(
         Trimestre,
         `Mesi inclusi`,
         `TFR trasferito`      = fmt_eur(`TFR trasferito`),
-        `Contrib. base (tuo)` = fmt_eur(`Contrib. base (tuo)`),
-        `Contrib. volontario` = fmt_eur(`Contrib. volontario`),
+        `Contributo personale` = fmt_eur(`Contributo personale`),
         `Contrib. azienda`    = fmt_eur(`Contrib. azienda`),
         `Totale versato al fondo` = fmt_eur(`Totale versato al fondo`)
       )
