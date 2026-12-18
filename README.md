@@ -20,10 +20,11 @@ locale.
 
 ### Nota sulla mensilità di dicembre e il TFR in azienda
 
-Se la busta della 13ª è già disponibile, ma manca quella di dicembre, il
-grafico e la tabella TFR in azienda possono non mostrare i dati relativi al
-fondo. Questi valori vengono riportati nella busta paga di dicembre: una volta
-importato il cedolino di dicembre, saranno disponibili nella scheda TFR.
+Se la busta della 13ª è disponibile ma manca quella di dicembre, la tabella e
+il grafico TFR in azienda usano i valori dell'ultima busta ordinaria disponibile
+(per esempio novembre). Quando viene importata la busta di dicembre, la 13ª usa
+i valori di dicembre. Se sono presenti più datori nello stesso anno, i valori
+sono abbinati separatamente per ciascun datore.
 
 ## Formati supportati
 
@@ -59,8 +60,12 @@ a internet solo in quel momento).
      Rscript -e "shiny::runApp('app.R', launch.browser = TRUE)"
      ```
 
-Il primo avvio è più lento perché legge tutti i PDF. Poi vengono riletti solo
-i file nuovi o modificati.
+Il primo avvio, o il primo dopo l'aggiornamento dello store, può richiedere
+un controllo iniziale. Negli avvii successivi i PDF invariati vengono presi
+dalla cache senza riaprire i file. Un PDF nuovo o modificato viene riconosciuto
+e importato; se cambia un parser, vengono rielaborati solo i PDF gestiti da quel
+parser. Se cambiano le regole di rilevamento, il riconoscimento viene ripetuto
+una volta per tutti i PDF.
 
 Per aggiungere nuove buste: copiale in `dati/buste_paga/` e riavvia l'app.
 
@@ -78,9 +83,12 @@ dati/                 PDF e archivio locale (esclusi da git)
 ```
 
 I dati estratti vengono salvati in `dati/store.parquet`. Se cambia lo schema
-dei dati (nuove colonne), l'archivio viene ricostruito da solo al successivo
-avvio. Se i valori sembrano vecchi o incoerenti, usa **Svuota store** nella
-scheda Diagnosi e riavvia.
+dei dati, tutti i PDF vengono rielaborati al successivo avvio. Se cambia il
+codice di un parser, vengono rielaborati solo i PDF riconosciuti da quel parser.
+Al primo avvio dopo l'aggiornamento, il vecchio store viene ricostruito una
+volta per registrare il parser associato a ogni PDF.
+Se i valori sembrano vecchi o incoerenti, usa **Svuota store** nella scheda
+Diagnosi e riavvia.
 
 ## Privacy
 
@@ -100,10 +108,10 @@ L'app sceglie il parser in automatico, in base al software che ha generato il PD
 
 1. **Riconoscimento**: in `PATTERN_SOFTWARE` (file del detector) aggiungi una
    chiave e una regex che compaia in ogni pagina della busta (es. il piè di pagina).
-2. **Parser**: scrivi `parse_<software>(path)`, che legge il PDF e restituisce un
-   `data.frame` con le colonne dello schema canonico (`SCHEMA_CANONICO` in
-   `canonical.R`). Le colonne che il formato non fornisce possono mancare:
-   vengono riempite con `NA`.
+2. **Parser**: scrivi `parse_<software>(path)` in
+   `R/etl/parser_<software>.R`. Deve restituire un `data.frame` con le colonne
+   dello schema canonico (`SCHEMA_CANONICO` in `canonical.R`). Le colonne che il
+   formato non fornisce possono mancare: vengono riempite con `NA`.
 3. **Registro**: in `PARSER_MAP` (`R/storage/store.R`) aggiungi
    `<software> = parse_<software>`.
 
@@ -120,7 +128,9 @@ Diagnosi con l'errore "Software non riconosciuto o non supportato".
 - Ferie e permessi sono convertiti in giorni con `ORE_GIORNO` (default 8) in
   `R/config.R`: modificalo se il tuo contratto usa una giornata diversa.
 - Se un valore non viene trovato nel PDF, la riga è segnalata nella scheda
-  Diagnosi. Per l'IRPEF, un valore assente viene registrato come 0.
+  Diagnosi. Le buste senza netto, competenze, trattenute o contributi leggibili
+  restano nella Diagnosi ma sono escluse dai riepiloghi. Per l'IRPEF, un valore
+  assente viene registrato come 0.
 
 ## Licenza
 

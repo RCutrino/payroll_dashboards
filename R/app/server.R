@@ -4,13 +4,15 @@
 server <- function(input, output, session) {
   
   # Tutte le buste lette, comprese quelle non riconosciute (servono alla Diagnosi)
-  dati_tutti <- reactive({ trasforma_dati(carica_tutti()) })
+  dati_importati <- reactive({ carica_tutti() })
+  dati_tutti <- reactive({ trasforma_dati(dati_importati()) })
   
-  # Solo le buste riconosciute: base di KPI, grafici e tabelle
+  # Solo le buste riconosciute con tutti i valori economici essenziali
   dati_raw <- reactive({
-    d <- dati_tutti()
+    d <- dati_importati()
     if (is.null(d)) return(d)
-    d[is.na(d$tipo_busta) | d$tipo_busta != "Sconosciuta", , drop = FALSE]
+    d <- d[is.na(d$tipo_busta) | d$tipo_busta != "Sconosciuta", , drop = FALSE]
+    trasforma_dati(filtra_buste_complete(d))
   })
 
   # Mese a confronto: parte dall'ultima busta disponibile (una volta sola)
@@ -44,12 +46,13 @@ server <- function(input, output, session) {
           )
     } else if (n_ok == 0){
       div(class = "avviso", 
-          "⚠️ Nessuna busta paga riconosciuta tra i PDF caricati. ",
-          "Il formato potrebbe non essere supportato."
+          "⚠️ Nessun PDF utilizzabile per i riepiloghi. ",
+          "Controlla i dettagli nella scheda 'Diagnosi'."
           )
     } else if(n_ok < n_tutti){
       div(class = "avviso", 
-          "⚠️" , n_tutti - n_ok, " PDF non riconosciuti, esclusi da grafici e tabelle. ",
+          "⚠️" , n_tutti - n_ok,
+          " PDF non riconosciuti o con valori economici essenziali mancanti, esclusi dai riepiloghi. ",
           "Dettagli nella scheda 'Diagnosi'."
           )
     }
@@ -498,7 +501,8 @@ server <- function(input, output, session) {
       arrange(data, file)
     if (nrow(d) == 0) {
       return(plot_ly(type = "scatter", mode = "markers", x = numeric(0), y = numeric(0)) %>%
-               layout(title = "Nessun dato netto disponibile") %>% config(displayModeBar = FALSE))
+               layout(title = "Nessun dato netto disponibile") %>%
+               config(displayModeBar = FALSE))
     }
     d <- d %>% 
       mutate(
@@ -586,7 +590,8 @@ server <- function(input, output, session) {
       labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
       theme(legend.position = "bottom", panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
   # ── Grafico trattenute per anno ─────────────────────────────────
@@ -616,7 +621,8 @@ server <- function(input, output, session) {
       labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
       theme(legend.position = "bottom", panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
   # ── Scheda Mese: confronto stesso mese tra anni ──────────────────────────────
@@ -654,7 +660,8 @@ server <- function(input, output, session) {
       labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
       theme(legend.position = "bottom", panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
   output$grafico_mese_trattenute <- renderPlotly({
@@ -683,7 +690,8 @@ server <- function(input, output, session) {
       labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
       theme(legend.position = "bottom", panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
   # ── Tabelle ──────────────────────────────────────────────────────────────────

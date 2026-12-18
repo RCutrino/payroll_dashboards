@@ -2,6 +2,13 @@
 #
 # Qui avvengono solo calcoli e aggregazioni. Nessun PDF viene letto.
 
+filtra_buste_complete <- function(d) {
+  if (is.null(d) || nrow(d) == 0) return(d)
+  complete <- is.finite(d$netto) & is.finite(d$lordo) &
+    is.finite(d$trattenute) & is.finite(d$contributi)
+  d[complete, , drop = FALSE]
+}
+
 trasforma_dati <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(d)
   d <- d %>%
@@ -43,28 +50,30 @@ trasforma_dati <- function(d) {
 
 prepara_tfr_azienda <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(d)
-  dicembre <- d %>%
-    filter(mese_num == 12, tipo_busta != "13ª", !is.na(anno)) %>%
-    group_by(anno) %>%
+  ultimo_ordinario <- d %>%
+    filter(!is.na(mese_num), mese_num <= 12, tipo_busta != "13ª", !is.na(anno)) %>%
+    arrange(anno, datore_lavoro, mese_num, data, file) %>%
+    group_by(anno, datore_lavoro) %>%
     slice_tail(n = 1) %>%
     ungroup() %>%
     select(
       anno,
-      dec_tfr_fondo_apertura = tfr_fondo_apertura,
-      dec_tfr_rivalutazione = tfr_rivalutazione,
-      dec_tfr_imp_rival = tfr_imp_rival
+      datore_lavoro,
+      ultimo_tfr_fondo_apertura = tfr_fondo_apertura,
+      ultimo_tfr_rivalutazione = tfr_rivalutazione,
+      ultimo_tfr_imp_rival = tfr_imp_rival
     )
   d %>%
-    left_join(dicembre, by = "anno") %>%
+    left_join(ultimo_ordinario, by = c("anno", "datore_lavoro")) %>%
     mutate(
       visual_tfr_quota_mese = tfr_quota_mese_azienda,
       visual_tfr_quota_cum = tfr_quota_azienda_cum,
       visual_fondo = if_else(tipo_busta == "13ª",
-                             dec_tfr_fondo_apertura, tfr_fondo_apertura),
+                             ultimo_tfr_fondo_apertura, tfr_fondo_apertura),
       visual_rivalutazione = if_else(tipo_busta == "13ª",
-                                     dec_tfr_rivalutazione, tfr_rivalutazione),
+                                     ultimo_tfr_rivalutazione, tfr_rivalutazione),
       visual_imp_rival = if_else(tipo_busta == "13ª",
-                                 dec_tfr_imp_rival, tfr_imp_rival),
+                                 ultimo_tfr_imp_rival, tfr_imp_rival),
       visual_tfr_azienda = coalesce(tfr_quota_azienda_cum, 0) +
         coalesce(visual_fondo, 0) + coalesce(visual_rivalutazione, 0) -
         coalesce(visual_imp_rival, 0)
