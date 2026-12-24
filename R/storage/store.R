@@ -91,7 +91,9 @@ PARSER_MAP <- list(
 
 .scrivi_store <- function(df) {
   dir.create(dirname(STORE_FILE), recursive = TRUE, showWarnings = FALSE)
-  write_parquet(df, STORE_FILE)
+  tmp <- paste0(STORE_FILE, ".tmp")
+  write_parquet(df, tmp)
+  if (!file.rename(tmp, STORE_FILE)) stop("Impossibile aggiornare ", STORE_FILE)
 }
 
 # ── API pubblica ───────────────────────────────────────────────────────────────
@@ -99,7 +101,7 @@ PARSER_MAP <- list(
 # Sostituisce carica_tutti().
 # Restituisce un data.frame con solo le colonne canoniche (chiave interna esclusa).
 sincronizza_store <- function(paths, parser_fn = NULL) {
-  store <- .leggi_store()
+  store <- cronometra("lettura_store", .leggi_store())
   detector_fingerprint <- .fingerprint_detector()
   store_dirty <- FALSE
   if (!is.null(store)) {
@@ -117,7 +119,7 @@ sincronizza_store <- function(paths, parser_fn = NULL) {
     detector_da_verificare <- logical(0)
   }
   if (any(detector_da_verificare)) store_dirty <- TRUE
-  software <- setNames(vapply(paths, function(path) {
+  software <- cronometra("detection", setNames(vapply(paths, function(path) {
     riga <- .riga_store_file(store, path)
     if (length(riga) == 1 &&
         !detector_da_verificare[riga] &&
@@ -125,7 +127,7 @@ sincronizza_store <- function(paths, parser_fn = NULL) {
       return(as.character(store[["_software"]][riga]))
     }
     .software_per(path)
-  }, character(1)), paths)
+  }, character(1)), paths))
   software_unici <- unique(unname(software))
   fingerprints <- setNames(
     vapply(software_unici, .fingerprint_parser, character(1)),
@@ -147,21 +149,31 @@ sincronizza_store <- function(paths, parser_fn = NULL) {
   if (!is.null(store) && nrow(store_ok) < nrow(store)) store_dirty <- TRUE
   # file da (ri)parsare
   da_parsare <- paths[!chiavi %in% chiavi_store]
-  nuovi <- if (length(da_parsare) > 0) {
+  nuovi <- cronometra("parsing", if (length(da_parsare) > 0) {
     righe <- lapply(da_parsare, function(p) {
       parser <- if (is.null(parser_fn)) PARSER_MAP[[software[[p]]]] else parser_fn
-      r <- parser(p)
+      # sostituisce: r <- parser(p)
+      r <- tryCatch(parser(p), error = function(e) data.frame(
+        file = basename(p), tipo_busta = "Sconosciuta",
+        datore_lavoro = "Sconosciuto",
+        errore = paste("Impossibile leggere il PDF:", conditionMessage(e))))
+      
       r <- applica_schema_canonico(r)
-      r[["_chiave"]] <- chiavi[[p]]
+      # sostituisce: r[["_chiave"]] <- chiavi[[p]]
+      r[["_chiave"]] <- ifelse(
+        startsWith(coalesce(r$errore, ""), "Impossibile leggere"),
+        NA_character_, chiavi[[p]])
+      
       r[["_software"]] <- software[[p]]
       r[["_parser_fingerprint"]] <- fingerprints[[software[[p]]]]
       r[["_detector_fingerprint"]] <- detector_fingerprint
       r
     })
     do.call(rbind, righe)
-  } else NULL
+  } else NULL, length(da_parsare))
   aggiornato <- do.call(rbind, Filter(Negate(is.null), list(store_ok, nuovi)))
-  if (!is.null(nuovi) || store_dirty) .scrivi_store(aggiornato)
+  if (!is.null(nuovi) || store_dirty) 
+    cronometra("scrittura_store", .scrivi_store(aggiornato),nrow(aggiornato))
   # restituisce solo le colonne canoniche, senza la chiave interna
   cols_presenti <- intersect(CAMPI_CANONICI, names(aggiornato))
   cols_mancanti <- setdiff(CAMPI_CANONICI, names(aggiornato))

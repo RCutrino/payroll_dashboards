@@ -2,7 +2,9 @@
 #  SERVER
 # ══════════════════════════════════════════════════════════════════════════════
 server <- function(input, output, session) {
-  
+  t0 <- proc.time()[["elapsed"]]
+  session$onFlushed(function()
+    log_tempo("avvio_dashboard", proc.time()[["elapsed"]] - t0), once = TRUE)
   # Tutte le buste lette, comprese quelle non riconosciute (servono alla Diagnosi)
   dati_importati <- reactive({ carica_tutti() })
   dati_tutti <- reactive({ trasforma_dati(dati_importati()) })

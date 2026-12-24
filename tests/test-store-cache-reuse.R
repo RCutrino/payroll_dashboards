@@ -8,6 +8,7 @@ run_test <- function() {
   CARTELLA_DATI <- test_dir
   parse_busta_paga <- function(path) data.frame(file = basename(path))
   source(file.path("R", "etl", "canonical.R"), local = environment())
+  source(file.path("R", "log", "log.R"), local = environment())
   source(file.path("R", "storage", "store.R"), local = environment())
 
   detection_calls <- 0L
