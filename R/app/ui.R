@@ -661,11 +661,19 @@ ui <- page_navbar(
                     "Il Contributo IVS viene preso come ultimo importo della riga (il valore ",
                     "effettivamente trattenuto, non l'imponibile o la percentuale)."
                 ),
-                card(card_header("Dati estratti per file"), DTOutput("tabella_debug")),
-                div(style = "height:16px"),
-                actionButton("reset_store", "🗑️ Svuota store", class = "btn-danger"),
+                uiOutput("riepilogo_diagnosi_ui"),
+                div(
+                  style = "display:flex; gap:8px; align-items:center; flex-wrap:wrap",
+                  actionButton("reset_store", "🗑️ Svuota store", class = "btn-danger"),
+                  actionButton(
+                    "reload_app", "🔄 Ricarica dashboard",
+                    class = "btn-primary",
+                    onclick = "window.location.reload()"
+                  )
+                ),
                 uiOutput("reset_store_ui"),
                 div(style = "height:16px"),
+                card(card_header("Dati estratti per file"), DTOutput("tabella_debug")),
                 div(style = "height:16px"),
                 card(
                   card_header("Testo grezzo del PDF selezionato (pdf_text, solo per lettura umana)"),

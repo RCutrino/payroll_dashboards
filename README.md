@@ -16,7 +16,7 @@ locale.
 | **Anno per anno** | Riepilogo annuale e confronto tra anni (netto e trattenute) |
 | **Mese per mese** | Dettaglio di ogni busta, grafico di confronto del mese tra anni (netto e trattenute)|
 | **TFR** | Grafici di investimento in Fondo e Azienda, dettagli su investimenti nel fondo (mensile e trimestrale), dettagli TFR in azienda |
-| **Diagnosi** | Dati estratti da ogni PDF, eventuali errori di lettura, testo grezzo del PDF, pulsante per svuotare la cache |
+| **Diagnosi** | Conteggio dei PDF, dati estratti, eventuali errori di lettura, testo grezzo del PDF, pulsanti per svuotare lo store e ricaricare la dashboard |
 
 ### Nota sulla mensilità di dicembre e il TFR in azienda
 
@@ -67,7 +67,7 @@ e importato; se cambia un parser, vengono rielaborati solo i PDF gestiti da quel
 parser. Se cambiano le regole di rilevamento, il riconoscimento viene ripetuto
 una volta per tutti i PDF.
 
-Per aggiungere nuove buste: copiale in `dati/buste_paga/` e riavvia l'app.
+Per aggiungere nuove buste: copiale in `dati/buste_paga/` e ricarica la dashboard.
 
 ## Struttura del progetto
 
@@ -87,8 +87,9 @@ dei dati, tutti i PDF vengono rielaborati al successivo avvio. Se cambia il
 codice di un parser, vengono rielaborati solo i PDF riconosciuti da quel parser.
 Al primo avvio dopo l'aggiornamento, il vecchio store viene ricostruito una
 volta per registrare il parser associato a ogni PDF.
-Se i valori sembrano vecchi o incoerenti, usa **Svuota store** nella scheda
-Diagnosi e riavvia.
+Se i valori sembrano vecchi o incoerenti, usa **Svuota store** e poi
+**Ricarica dashboard** nella scheda Diagnosi. La ricarica apre una nuova
+sessione e ricrea lo store leggendo i PDF.
 
 ## Privacy
 

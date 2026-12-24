@@ -184,6 +184,8 @@ sincronizza_store <- function(paths, parser_fn = NULL) {
 
 # Reset manuale dello store (utile da UI o console).
 resetta_store <- function() {
-  if (file.exists(STORE_FILE)) file.remove(STORE_FILE)
+  if (file.exists(STORE_FILE) && !file.remove(STORE_FILE)) {
+    stop("Impossibile rimuovere lo store: ", STORE_FILE)
+  }
   invisible(NULL)
 }

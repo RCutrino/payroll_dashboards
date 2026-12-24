@@ -5,6 +5,34 @@ server <- function(input, output, session) {
   t0 <- proc.time()[["elapsed"]]
   session$onFlushed(function()
     log_tempo("avvio_dashboard", proc.time()[["elapsed"]] - t0), once = TRUE)
+  stato_reset_store <- reactiveVal(NULL)
+
+  observeEvent(input$reset_store, {
+    stato_reset_store(NULL)
+    showModal(modalDialog(
+      title = "Svuotare lo store?",
+      "Verrà eliminata la cache dei dati estratti. I PDF non verranno modificati; lo store sarà ricreato ricaricando la dashboard.",
+      footer = tagList(
+        modalButton("Annulla"),
+        actionButton("confirm_reset_store", "Svuota store", class = "btn-danger")
+      ),
+      easyClose = TRUE
+    ))
+  })
+
+  observeEvent(input$confirm_reset_store, {
+    removeModal()
+    stato_reset_store(tryCatch({
+      resetta_store()
+      list(
+        ok = TRUE,
+        messaggio = "Store svuotato. Ricarica la dashboard per rielaborare i PDF."
+      )
+    }, error = function(e) {
+      list(ok = FALSE, messaggio = paste("Impossibile svuotare lo store:", conditionMessage(e)))
+    }))
+  })
+
   # Tutte le buste lette, comprese quelle non riconosciute (servono alla Diagnosi)
   dati_importati <- reactive({ carica_tutti() })
   dati_tutti <- reactive({ trasforma_dati(dati_importati()) })
@@ -44,7 +72,7 @@ server <- function(input, output, session) {
     if (n_tutti == 0){
       div(class = "avviso", 
           "📂 Nessun PDF trovato nella cartella '", CARTELLA_PDF, "'. ",
-          "Copia qui le buste paga e riavvia l'app."
+          "Copia qui le buste paga e ricarica la dashboard."
           )
     } else if (n_ok == 0){
       div(class = "avviso", 
@@ -58,6 +86,23 @@ server <- function(input, output, session) {
           "Dettagli nella scheda 'Diagnosi'."
           )
     }
+  })
+
+  output$riepilogo_diagnosi_ui <- renderUI({
+    tutti <- dati_tutti()
+    if (is.null(tutti) || nrow(tutti) == 0) {
+      return(div(class = "avviso", "Nessun PDF trovato nella cartella delle buste paga."))
+    }
+
+    utilizzabili <- dati_raw()
+    n_utilizzabili <- if (is.null(utilizzabili)) 0 else nrow(utilizzabili)
+    n_totali <- nrow(tutti)
+    div(
+      class = "avviso",
+      "PDF nel dettaglio diagnostico: ", n_totali,
+      " · utilizzabili nei riepiloghi: ", n_utilizzabili,
+      " · da verificare: ", n_totali - n_utilizzabili
+    )
   })
   
   output$filtro_anno_ui <- renderUI({
@@ -801,9 +846,12 @@ server <- function(input, output, session) {
   })
   
   output$reset_store_ui <- renderUI({
-    req(input$reset_store > 0)
-    resetta_store()
-    div(class = "avviso", "⚠️ Store svuotato. Riavvia l'app per rielaborare i PDF.")
+    stato <- stato_reset_store()
+    req(!is.null(stato))
+    div(
+      class = if (stato$ok) "avviso" else "alert alert-danger",
+      stato$messaggio
+    )
   })
 }
 
