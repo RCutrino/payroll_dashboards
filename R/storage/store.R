@@ -27,7 +27,8 @@ PARSER_MAP <- list(
       file          = basename(path),
       tipo_busta    = "Sconosciuta",
       datore_lavoro = "Sconosciuto",
-      errore        = "Software non riconosciuto o non supportato",
+      errore = if (inherits(try(pdftools::pdf_text(path), silent = TRUE), "try-error"))
+        "Impossibile leggere il PDF" else "Software non riconosciuto o non supportato",
       stringsAsFactors = FALSE
     )
   }
@@ -98,7 +99,6 @@ PARSER_MAP <- list(
 
 # ── API pubblica ───────────────────────────────────────────────────────────────
 
-# Sostituisce carica_tutti().
 # Restituisce un data.frame con solo le colonne canoniche (chiave interna esclusa).
 sincronizza_store <- function(paths, parser_fn = NULL) {
   store <- cronometra("lettura_store", .leggi_store())
@@ -152,18 +152,16 @@ sincronizza_store <- function(paths, parser_fn = NULL) {
   nuovi <- cronometra("parsing", if (length(da_parsare) > 0) {
     righe <- lapply(da_parsare, function(p) {
       parser <- if (is.null(parser_fn)) PARSER_MAP[[software[[p]]]] else parser_fn
-      # sostituisce: r <- parser(p)
       r <- tryCatch(parser(p), error = function(e) data.frame(
         file = basename(p), tipo_busta = "Sconosciuta",
         datore_lavoro = "Sconosciuto",
         errore = paste("Impossibile leggere il PDF:", conditionMessage(e))))
       
       r <- applica_schema_canonico(r)
-      # sostituisce: r[["_chiave"]] <- chiavi[[p]]
       r[["_chiave"]] <- ifelse(
-        startsWith(coalesce(r$errore, ""), "Impossibile leggere"),
+        grepl("^Impossibile leggere", r$errore),
         NA_character_, chiavi[[p]])
-      
+            
       r[["_software"]] <- software[[p]]
       r[["_parser_fingerprint"]] <- fingerprints[[software[[p]]]]
       r[["_detector_fingerprint"]] <- detector_fingerprint
