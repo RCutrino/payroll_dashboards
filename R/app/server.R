@@ -2,8 +2,58 @@
 #  SERVER
 # ══════════════════════════════════════════════════════════════════════════════
 server <- function(input, output, session) {
+  t0 <- proc.time()[["elapsed"]]
+  session$onFlushed(function()
+    log_tempo("avvio_dashboard", proc.time()[["elapsed"]] - t0), once = TRUE)
+  stato_reset_store <- reactiveVal(NULL)
+
+  observeEvent(input$reset_store, {
+    stato_reset_store(NULL)
+    showModal(modalDialog(
+      title = "Svuotare lo store?",
+      "Verrà eliminata la cache dei dati estratti. I PDF non verranno modificati; lo store sarà ricreato ricaricando la dashboard.",
+      footer = tagList(
+        modalButton("Annulla"),
+        actionButton("confirm_reset_store", "Svuota store", class = "btn-danger")
+      ),
+      easyClose = TRUE
+    ))
+  })
+
+  observeEvent(input$confirm_reset_store, {
+    removeModal()
+    stato_reset_store(tryCatch({
+      resetta_store()
+      list(
+        ok = TRUE,
+        messaggio = "Store svuotato. Ricarica la dashboard per rielaborare i PDF."
+      )
+    }, error = function(e) {
+      list(ok = FALSE, messaggio = paste("Impossibile svuotare lo store:", conditionMessage(e)))
+    }))
+  })
+
+  # Tutte le buste lette, comprese quelle non riconosciute (servono alla Diagnosi)
+  dati_importati <- reactive({ carica_tutti() })
+  dati_tutti <- reactive({ trasforma_dati(dati_importati()) })
   
-  dati_raw <- reactive({ trasforma_dati(carica_tutti()) })
+  # Solo le buste riconosciute con tutti i valori economici essenziali
+  dati_raw <- reactive({
+    d <- dati_importati()
+    if (is.null(d)) return(d)
+    d <- d[is.na(d$tipo_busta) | d$tipo_busta != "Sconosciuta", , drop = FALSE]
+    trasforma_dati(filtra_buste_complete(d))
+  })
+
+  # Mese a confronto: parte dall'ultima busta disponibile (una volta sola)
+  observeEvent(dati_raw(), {
+    d <- dati_raw()
+    req(!is.null(d), nrow(d) > 0)
+    ultimo <- d %>% filter(!is.na(data)) %>% arrange(data) %>% slice_tail(n = 1)
+    req(nrow(ultimo) > 0)
+    updateRadioButtons(session, "filtro_mese_confronto", selected = ultimo$mese_num)
+  }, once = TRUE)
+
   dati <- reactive({
     d <- dati_raw()
     req(!is.null(d), nrow(d) > 0)
@@ -17,13 +67,42 @@ server <- function(input, output, session) {
   })
   
   output$avviso_ui <- renderUI({
-    d <- dati_raw()
-    if (is.null(d) || nrow(d) == 0) {
-      div(class = "avviso",
+    n_tutti <- if (is.null(dati_tutti())) 0 else nrow(dati_tutti())
+    n_ok <- if (is.null(dati_raw())) 0 else nrow(dati_raw())
+    if (n_tutti == 0){
+      div(class = "avviso", 
           "📂 Nessun PDF trovato nella cartella '", CARTELLA_PDF, "'. ",
-          "Copia qui le buste paga e riavvia l'app."
-      )
+          "Copia qui le buste paga e ricarica la dashboard."
+          )
+    } else if (n_ok == 0){
+      div(class = "avviso", 
+          "⚠️ Nessun PDF utilizzabile per i riepiloghi. ",
+          "Controlla i dettagli nella scheda 'Diagnosi'."
+          )
+    } else if(n_ok < n_tutti){
+      div(class = "avviso", 
+          "⚠️" , n_tutti - n_ok,
+          " PDF non riconosciuti o con valori economici essenziali mancanti, esclusi dai riepiloghi. ",
+          "Dettagli nella scheda 'Diagnosi'."
+          )
     }
+  })
+
+  output$riepilogo_diagnosi_ui <- renderUI({
+    tutti <- dati_tutti()
+    if (is.null(tutti) || nrow(tutti) == 0) {
+      return(div(class = "avviso", "Nessun PDF trovato nella cartella delle buste paga."))
+    }
+
+    utilizzabili <- dati_raw()
+    n_utilizzabili <- if (is.null(utilizzabili)) 0 else nrow(utilizzabili)
+    n_totali <- nrow(tutti)
+    div(
+      class = "avviso",
+      "PDF nel dettaglio diagnostico: ", n_totali,
+      " · utilizzabili nei riepiloghi: ", n_utilizzabili,
+      " · da verificare: ", n_totali - n_utilizzabili
+    )
   })
   
   output$filtro_anno_ui <- renderUI({
@@ -68,12 +147,16 @@ server <- function(input, output, session) {
       group_by(anno) %>%
       summarise(
         n_bp = n(),
+        n_mesi = n_distinct(mese_num, na.rm = TRUE),
         netto_tot = sum(netto, na.rm = TRUE),
         .groups = "drop") %>%
-      filter(n_bp == 13) %>%
+      filter(n_mesi == 12) %>%
       arrange(desc(anno))
-    #devono esserci almeno due anni completi per il confronto
-    req(nrow(tab) >= 2)
+    # confronto valido solo tra due anni consecutivi, completi (12 mesi)
+    # e con lo stesso numero di buste (stesse mensilità aggiuntive)
+    req(nrow(tab) >= 2,
+        tab$anno[1] == tab$anno[2] + 1,
+        tab$n_bp[1] == tab$n_bp[2])
     
     anno_corrente    <- tab$anno[1]
     anno_precedente  <- tab$anno[2]
@@ -199,7 +282,9 @@ server <- function(input, output, session) {
     kpi_card("", "Ex fest. rimanenti", fmt_giorni(r$exf_mat - r$exf_god), "⏳", "#AB47BC")
   })
   
-  # ── Grafico crescita fondo (3 livelli: TFR trasferito, tuo, azienda) ───
+  # ── Grafico fondo: crescita cumulata + fasce trimestrali ──────────────────────
+  # Area impilata (TFR trasferito, versato da te, versato azienda). 
+  # Fascia trimestrale con totale versato al fondo, etichetta T1/T2/T3/T4 anno.
   output$grafico_tfr_cumulato <- renderPlotly({
     d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
     d <- d %>% 
@@ -211,11 +296,39 @@ server <- function(input, output, session) {
         liv3_totale  = liv2_te + fondo_azienda_cum        # + contributo azienda
       )
     if (nrow(d) == 0) return(plotly_empty())
-    
-    anno_inizio <- year(min(d$data[d$liv3_totale > 0]))
-    d <- d %>%
-      filter(data >= as.Date(paste0(anno_inizio, "-01-01")))
-    
+    # Parte il primo mese dell'anno del primo versamento
+    inizio <- year(min(d$data[d$liv3_totale > 0]))
+    d <- d %>% filter(data >= as.Date(paste0(inizio, "-01-01")))
+    # Fasce trimestrali: stessi criteri della tabella "Versamenti trimestrali".
+    trim <- d %>%
+      mutate(trim_num = ceiling(mese_num / 3)) %>%
+      group_by(anno, trim_num) %>%
+      summarise(
+        ultimo_dato = max(data),
+        tfr_trasf   = sum(coalesce(fondo_tfr_mese, 0)),
+        versato     = sum(coalesce(fondo_tfr_mese, 0) + coalesce(fondo_base_dipendente, 0) +
+                            coalesce(fondo_volontario, 0) + coalesce(fondo_base_azienda, 0)),
+        .groups = "drop"
+      ) %>%
+      filter(tfr_trasf > 0) %>%
+      mutate(
+        x0 = pmax(as.Date(sprintf("%d-%02d-01", as.integer(anno), as.integer((trim_num - 1) * 3 + 1))),
+                  min(d$data)),
+        x1 = pmin(as.Date(sprintf("%d-%02d-01", as.integer(anno), as.integer((trim_num - 1) * 3 + 3))),
+                  ultimo_dato),
+        centro = x0 + floor(as.numeric(x1 - x0) / 2),
+        testo  = paste0("T", trim_num, " ", anno, "<br><b>+ ", EURO, "\u00A0",
+                        format(round(versato), big.mark = ".", decimal.mark = ","), "</b>")
+      )
+    fasce <- lapply(seq_len(nrow(trim)), function(i) list(
+      type = "rect", xref = "x", yref = "paper",
+      x0 = format(trim$x0[i]), x1 = format(trim$x1[i]), y0 = 0, y1 = 1,
+      fillcolor = "rgba(11,11,11,0.05)", line = list(width = 0), layer = "below"
+    ))
+    etichette <- lapply(seq_len(nrow(trim)), function(i) list(
+      x = format(trim$centro[i]), y = 1, xref = "x", yref = "paper", yanchor = "bottom",
+      text = trim$testo[i], showarrow = FALSE, font = list(size = 12, color = "#344054")
+    ))
     plot_ly(d, x = ~data) %>%
       add_trace(
         y = ~liv1_tfr, name = "TFR trasferito", type = "scatter", mode = "lines",
@@ -239,10 +352,12 @@ server <- function(input, output, session) {
         hoverinfo = "text"
       ) %>%
       layout(
+        shapes = fasce,
+        annotations = etichette,
         yaxis = list(title = "", rangemode = "tozero"),
         xaxis = list(title = ""),
         legend = list(orientation = "h", y = -0.15),
-        margin = list(t = 10)
+        margin = list(t = 50)
       ) %>%
       config(displayModeBar = FALSE)
   })
@@ -250,22 +365,106 @@ server <- function(input, output, session) {
   # ── Grafico andamento TFR in azienda nel tempo ───────────────────────────────
   output$grafico_tfr_azienda <- renderPlotly({
     d <- dati(); req(!is.null(d), nrow(d) > 0)
+    d <- prepara_tfr_azienda(d)
     d <- d %>% 
-      filter(!is.na(data), !is.na(tfr_azienda)) %>% 
-      arrange(data, file)
+      filter(!is.na(data), !is.na(visual_tfr_azienda)) %>%
+      arrange(data, ordine_periodo, file)
     if (nrow(d) == 0) return(plotly_empty())
-    
-    plot_ly(d, x = ~data, y = ~tfr_azienda, type = "scatter", mode = "lines+markers",
+    d_31_12 <- dati_raw()
+    if (!is.null(input$filtro_datore) && input$filtro_datore != "Tutti") {
+      d_31_12 <- d_31_12 %>% filter(datore_lavoro == input$filtro_datore)
+    }
+    d_31_12 <- prepara_tfr_azienda(d_31_12)
+    anni <- d_31_12 %>%
+      filter(!is.na(anno), tipo_busta != "13ª", !is.na(visual_tfr_azienda)) %>%
+      pull(anno)
+    anno_inizio <- if (length(anni) > 0) min(anni) else NA_integer_
+    anno_corrente <- if (length(anni) > 0) max(anni) else NA_integer_
+    saldo_da_ultima_busta <- d_31_12 %>%
+      filter(!is.na(data), !is.na(anno), tipo_busta != "13ª",
+             !is.na(visual_tfr_azienda)) %>%
+      arrange(desc(ordine_periodo), desc(data), file) %>%
+      group_by(anno) %>%
+      slice_head(n = 1) %>%
+      ungroup() %>%
+      transmute(anno, fondo_31_12_ultima = visual_tfr_azienda)
+    saldo_da_13 <- d_31_12 %>%
+      filter(!is.na(anno), tipo_busta == "13ª", !is.na(visual_tfr_azienda)) %>%
+      arrange(desc(data), file) %>%
+      group_by(anno) %>%
+      slice_head(n = 1) %>%
+      ungroup() %>%
+      transmute(anno, fondo_31_12_13 = visual_tfr_azienda)
+    saldi_31_12 <- full_join(saldo_da_ultima_busta, saldo_da_13, by = "anno") %>%
+      mutate(
+        fondo_31_12 = if_else(
+          anno == anno_corrente & is.na(fondo_31_12_13),
+          NA_real_,
+          coalesce(fondo_31_12_13, fondo_31_12_ultima)
+        )
+      ) %>%
+      select(anno, fondo_31_12) %>%
+      arrange(anno) %>%
+      mutate(
+        fondo_31_12_precedente = if_else(
+          lag(anno) == anno - 1L, lag(fondo_31_12), NA_real_
+        )
+      ) %>%
+      select(anno, fondo_31_12, fondo_31_12_precedente)
+    annuo <- d %>%
+      filter(!is.na(anno)) %>%
+      arrange(desc(ordine_periodo), desc(data), file) %>%
+      group_by(anno) %>%
+      slice_head(n = 1) %>%
+      ungroup() %>%
+      transmute(anno, ultimo_dato = data, saldo_ultimo_mese = visual_tfr_azienda) %>%
+      left_join(saldi_31_12, by = "anno") %>%
+      mutate(
+        variazione = case_when(
+          !is.na(fondo_31_12) & !is.na(fondo_31_12_precedente) ~
+            fondo_31_12 - fondo_31_12_precedente,
+          !is.na(fondo_31_12) & anno == anno_inizio ~ fondo_31_12,
+          is.na(fondo_31_12) & anno == anno_corrente &
+            !is.na(fondo_31_12_precedente) ~
+            saldo_ultimo_mese - fondo_31_12_precedente,
+          is.na(fondo_31_12) & anno == anno_corrente &
+            anno == anno_inizio ~ saldo_ultimo_mese,
+          TRUE ~ NA_real_
+        ),
+        x0 = pmax(as.Date(sprintf("%d-01-01", as.integer(anno))), min(d$data)),
+        x1 = pmin(as.Date(sprintf("%d-12-31", as.integer(anno))), ultimo_dato),
+        centro = x0 + floor(as.numeric(x1 - x0) / 2),
+        testo = paste0(
+          anno, "<br><b>",
+          if_else(anno == anno_corrente & is.na(fondo_31_12),
+                  "Var. ultimo mese: ", "Var.: "),
+          if_else(!is.na(variazione) & variazione > 0, "+ ", ""),
+          if_else(is.na(variazione), "n.d.", fmt_eur(variazione)),
+          "<br>F.do 31/12: ", fmt_eur(fondo_31_12), "</b>"
+        )
+      )
+    fasce <- lapply(seq_len(nrow(annuo)), function(i) list(
+      type = "rect", xref = "x", yref = "paper",
+      x0 = format(annuo$x0[i]), x1 = format(annuo$x1[i]), y0 = 0, y1 = 1,
+      fillcolor = "rgba(11,11,11,0.05)", line = list(width = 0), layer = "below"
+    ))
+    etichette <- lapply(seq_len(nrow(annuo)), function(i) list(
+      x = format(annuo$centro[i]), y = 1, xref = "x", yref = "paper", yanchor = "bottom",
+      text = annuo$testo[i], showarrow = FALSE, font = list(size = 12, color = "#344054")
+    ))
+    plot_ly(d, x = ~data, y = ~visual_tfr_azienda, type = "scatter", mode = "lines+markers",
             fill = "tozeroy", fillcolor = "rgba(255,152,0,0.35)",
             line = list(color = "#FF9800", width = 2),
             marker = list(color = "#FF9800", size = 6),
-            text = ~paste0(mese_label, "<br>TFR in azienda: ", fmt_eur(tfr_azienda)),
+            text = ~paste0(mese_label, "<br>TFR in azienda: ", fmt_eur(visual_tfr_azienda)),
             hoverinfo = "text"
     ) %>%
       layout(
+        shapes = fasce,
+        annotations = etichette,
         yaxis = list(title = "", rangemode = "tozero"),
         xaxis = list(title = ""),
-        margin = list(t = 10)
+        margin = list(t = 50)
       ) %>%
       config(displayModeBar = FALSE)
   })
@@ -290,35 +489,7 @@ server <- function(input, output, session) {
   
   output$tabella_tfr_azienda <- renderDT({
     d <- dati(); req(!is.null(d), nrow(d) > 0)
-    # Recupera la riga di dicembre per ogni anno.
-    dicembre <- d %>%
-      filter(mese_num == 12, tipo_busta != "13ª", !is.na(anno)) %>%
-      group_by(anno) %>%
-      slice_tail(n = 1) %>%
-      ungroup() %>%
-      select(
-        anno,
-        dec_tfr_fondo_apertura      = tfr_fondo_apertura,
-        dec_tfr_rivalutazione       = tfr_rivalutazione,
-        dec_tfr_imp_rival           = tfr_imp_rival,
-        dec_tfr_azienda             = tfr_azienda
-      )
-    tab <- d %>%
-      left_join(dicembre, by = "anno") %>%
-      mutate(
-        visual_tfr_quota_mese = tfr_quota_mese_azienda,
-        visual_tfr_quota_cum = tfr_quota_azienda_cum,
-        visual_fondo = if_else(tipo_busta == "13ª",
-                               dec_tfr_fondo_apertura, tfr_fondo_apertura),
-        visual_rivalutazione = if_else(tipo_busta == "13ª",
-                                       dec_tfr_rivalutazione, tfr_rivalutazione
-        ),
-        visual_imp_rival = if_else(tipo_busta == "13ª",
-                                   dec_tfr_imp_rival, tfr_imp_rival
-        ),
-        visual_tfr_azienda = (coalesce(tfr_quota_azienda_cum,0) + coalesce(visual_fondo,0) 
-                              + coalesce(visual_rivalutazione,0) - coalesce(visual_imp_rival,0))
-      ) %>%
+    tab <- prepara_tfr_azienda(d) %>%
       arrange(desc(anno), desc(ordine_periodo), desc(data), file) %>%
       transmute( Mese = mese_label, Tipo = tipo_busta, Azienda = datore_lavoro,
                  `Quota mensile T.F.R.` = fmt_eur(visual_tfr_quota_mese),
@@ -347,21 +518,21 @@ server <- function(input, output, session) {
       summarise(
         `Mesi inclusi`         = paste(mese_label, collapse = ", "),
         `TFR trasferito`       = sum(coalesce(fondo_tfr_mese, 0)),
-        `Contrib. base (tuo)`  = sum(coalesce(fondo_base_dipendente, 0)),
-        `Contrib. volontario`  = sum(coalesce(fondo_volontario, 0)),
+        `Contributo personale` = sum(
+          coalesce(fondo_base_dipendente, 0) + coalesce(fondo_volontario, 0)
+        ),
         `Contrib. azienda`     = sum(coalesce(fondo_base_azienda, 0)),
         .groups = "drop"
       ) %>%
       mutate(`Totale versato al fondo` =
-               `TFR trasferito` + `Contrib. base (tuo)` + `Contrib. volontario` + `Contrib. azienda`) %>%
+               `TFR trasferito` + `Contributo personale` + `Contrib. azienda`) %>%
       arrange(desc(anno), desc(trimestre_num)) %>%
       filter(`TFR trasferito` > 0) %>%
       transmute(
         Trimestre,
         `Mesi inclusi`,
         `TFR trasferito`      = fmt_eur(`TFR trasferito`),
-        `Contrib. base (tuo)` = fmt_eur(`Contrib. base (tuo)`),
-        `Contrib. volontario` = fmt_eur(`Contrib. volontario`),
+        `Contributo personale` = fmt_eur(`Contributo personale`),
         `Contrib. azienda`    = fmt_eur(`Contrib. azienda`),
         `Totale versato al fondo` = fmt_eur(`Totale versato al fondo`)
       )
@@ -377,7 +548,8 @@ server <- function(input, output, session) {
       arrange(data, file)
     if (nrow(d) == 0) {
       return(plot_ly(type = "scatter", mode = "markers", x = numeric(0), y = numeric(0)) %>%
-               layout(title = "Nessun dato netto disponibile") %>% config(displayModeBar = FALSE))
+               layout(title = "Nessun dato netto disponibile") %>%
+               config(displayModeBar = FALSE))
     }
     d <- d %>% 
       mutate(
@@ -413,14 +585,24 @@ server <- function(input, output, session) {
     
     voci <- c("Netto", "Contributi INPS", "IRPEF", "Contributo fondo", "Altre trattenute")
     vals <- pmax(c(netto_m, contr_m, irpef_m, fondo_m, altro_m), 0)
+    # etichette % solo sulle fette sopra il 4%, le altre restano nella legenda e nel tooltip
+    quota <- if (sum(vals) > 0) vals / sum(vals) else rep(0, length(vals))
+    etichette <- ifelse(quota >= 0.04, paste0(round(quota * 100, 1), "%"), "")
     
     plot_ly(labels = voci, values = vals, type = "pie", hole = .5,
             marker = list(colors = c(COLORI$netto, COLORI$contributi, COLORI$irpef, "#4CAF50", COLORI$altro),
                           line = list(color = "#fff", width = 2)),
-            textinfo = "percent", hoverinfo = "label+value",
+            text = etichette, 
+            textinfo = "text", 
+            textposition = "inside", 
+            hoverinfo = "label+value",
             hovertemplate = paste0("<b>%{label}</b><br>", EURO, " %{value:,.2f}<extra></extra>")) %>%
-      layout(showlegend = TRUE, legend = list(orientation = "h", y = -.1),
-             margin = list(t = 10, b = 10, l = 10, r = 10)) %>%
+      layout(showlegend = TRUE, 
+            legend = list(orientation = "v", 
+                          x = 1, xanchor = "left", 
+                          y = 0.5, yanchor = "middle",
+                          font = list(size = 11)),
+            margin = list(t = 10, b = 10, l = 10, r = 10)) %>%
       config(displayModeBar = FALSE)
   })
   
@@ -428,21 +610,38 @@ server <- function(input, output, session) {
   output$grafico_annuale_netto <- renderPlotly({
     d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
     da <- d %>% 
-      filter(!is.na(anno)) %>% 
+      filter(!is.na(anno), is.finite(netto)) %>%
       group_by(anno) %>%
-      summarise(netto_tot = sum(netto, na.rm = TRUE), .groups = "drop")
+      summarise(netto_tot = sum(netto),
+                trasferta_tot = sum(coalesce(trasferta, 0)),
+                rimborso_tot = sum(coalesce(rimborso_note_spese, 0)),
+                n_bp = n(), .groups = "drop") %>%
+      transmute(anno, netto_tot, n_bp,
+                `Netto senza trasferte/rimborsi` = netto_tot - trasferta_tot - rimborso_tot,
+                Trasferta = trasferta_tot,
+                `Rimborso note spese` = rimborso_tot) %>%
+      pivot_longer(-c(anno, netto_tot, n_bp), names_to = "voce", values_to = "importo") %>%
+      mutate(voce = factor(voce, levels = c("Netto senza trasferte/rimborsi",
+                                            "Trasferta", "Rimborso note spese")),
+             tooltip = paste0(anno, " — ", as.character(voce), "<br>",
+                              fmt_eur(importo), "<br>Netto totale: ",
+                              fmt_eur(netto_tot), "<br>", n_bp,
+                              ifelse(n_bp == 1, " busta", " buste")))
     if (nrow(da) == 0) return(plotly_empty())
-    p <- ggplot(da, aes(x = factor(anno), y = netto_tot,
-                        text = paste0(anno, "<br>", fmt_eur(netto_tot)))) +
-      geom_col(fill = COLORI$netto, alpha = .85) +
+    p <- ggplot(da, aes(x = factor(anno), y = importo, fill = voce, text = tooltip)) +
+      geom_col(position = position_stack(reverse = TRUE), alpha = .85) +
+      scale_fill_manual(values = c("Netto senza trasferte/rimborsi" = COLORI$netto,
+                                   "Trasferta" = COLORI$trasferta,
+                                   "Rimborso note spese" = COLORI$rimborso)) +
       scale_y_continuous(labels = label_dollar(prefix = EURO, big.mark = ".", decimal.mark = ",")) +
-      labs(x = NULL, y = NULL) +
+      labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
-      theme(panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+      theme(legend.position = "bottom", panel.grid.minor = element_blank())
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
-  # ── Grafico competenze / trattenute per anno ─────────────────────────────────
+  # ── Grafico trattenute per anno ─────────────────────────────────
   output$grafico_annuale_composizione <- renderPlotly({
     d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
     da <- d %>% 
@@ -469,7 +668,8 @@ server <- function(input, output, session) {
       labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
       theme(legend.position = "bottom", panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
   # ── Scheda Mese: confronto stesso mese tra anni ──────────────────────────────
@@ -479,17 +679,36 @@ server <- function(input, output, session) {
   })
   
   output$grafico_mese_netto <- renderPlotly({
-    da <- dati_mese() %>% group_by(anno) %>%
-      summarise(netto_tot = sum(netto, na.rm = TRUE), .groups = "drop")
+    da <- dati_mese() %>%
+      filter(is.finite(netto)) %>%
+      group_by(anno) %>%
+      summarise(netto_tot = sum(netto),
+                trasferta_tot = sum(coalesce(trasferta, 0)),
+                rimborso_tot = sum(coalesce(rimborso_note_spese, 0)),
+                n_bp = n(), .groups = "drop") %>%
+      transmute(anno, netto_tot, n_bp,
+                `Netto senza trasferte/rimborsi` = netto_tot - trasferta_tot - rimborso_tot,
+                Trasferta = trasferta_tot,
+                `Rimborso note spese` = rimborso_tot) %>%
+      pivot_longer(-c(anno, netto_tot, n_bp), names_to = "voce", values_to = "importo") %>%
+      mutate(voce = factor(voce, levels = c("Netto senza trasferte/rimborsi",
+                                            "Trasferta", "Rimborso note spese")),
+             tooltip = paste0(anno, " — ", as.character(voce), "<br>",
+                              fmt_eur(importo), "<br>Netto totale: ",
+                              fmt_eur(netto_tot), "<br>", n_bp,
+                              ifelse(n_bp == 1, " busta", " buste")))
     if (nrow(da) == 0) return(plotly_empty())
-    p <- ggplot(da, aes(x = factor(anno), y = netto_tot,
-                        text = paste0(anno, "<br>", fmt_eur(netto_tot)))) +
-      geom_col(fill = COLORI$netto, alpha = .85) +
+    p <- ggplot(da, aes(x = factor(anno), y = importo, fill = voce, text = tooltip)) +
+      geom_col(position = position_stack(reverse = TRUE), alpha = .85) +
+      scale_fill_manual(values = c("Netto senza trasferte/rimborsi" = COLORI$netto,
+                                   "Trasferta" = COLORI$trasferta,
+                                   "Rimborso note spese" = COLORI$rimborso)) +
       scale_y_continuous(labels = label_dollar(prefix = EURO, big.mark = ".", decimal.mark = ",")) +
-      labs(x = NULL, y = NULL) +
+      labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
-      theme(panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+      theme(legend.position = "bottom", panel.grid.minor = element_blank())
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
   output$grafico_mese_trattenute <- renderPlotly({
@@ -518,7 +737,8 @@ server <- function(input, output, session) {
       labs(x = NULL, y = NULL, fill = NULL) +
       theme_minimal(base_size = 11) +
       theme(legend.position = "bottom", panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% config(displayModeBar = FALSE)
+    ggplotly(p, tooltip = "text") %>%
+      config(displayModeBar = FALSE)
   })
   
   # ── Tabelle ──────────────────────────────────────────────────────────────────
@@ -534,21 +754,23 @@ server <- function(input, output, session) {
         `N. BP` = n(),
         `Netto tot.` = fmt_eur(sum(netto, na.rm = TRUE)),
         `Netto medio` = fmt_eur(media_sicura(netto)),
+        `Trasferta (nel netto)` = fmt_eur(sum(trasferta, na.rm = TRUE)),
+        `Rimborso note spese (nel netto)` = fmt_eur(sum(rimborso_note_spese, na.rm = TRUE)),
         `Totale competenze` = fmt_eur(sum(lordo, na.rm = TRUE)),
         `Totale trattenute` = fmt_eur(sum(trattenute, na.rm = TRUE)),
         `Contributi IVS` = fmt_eur(sum(contributi, na.rm = TRUE)),
         `IRPEF` = fmt_eur(sum(irpef, na.rm = TRUE)),
         `Contributo fondo` = fmt_eur(sum(.fondo, na.rm = TRUE)),
         `Altre trattenute` = fmt_eur(pmax(sum(.altre, na.rm = TRUE), 0)),
-        `Ferie + Permessi + Ex fest. (maturati)` =fmt_ore(
+        `Ore maturate` =fmt_ore(
           coalesce(valore_fine_anno(ferie_maturate, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(permessi_maturati, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(exfest_maturate, mese_num, tipo_busta),0)),
-        `Ferie + Permessi + Ex fest. (goduti)` =fmt_ore(
+        `Ore godute` =fmt_ore(
           coalesce(valore_fine_anno(ferie_godute, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(permessi_goduti, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(exfest_godute, mese_num, tipo_busta),0)),
-        `Ferie + Permessi + Ex fest. (restanti)` =fmt_ore(
+        `Ore restanti` =fmt_ore(
           coalesce(valore_fine_anno(ferie_maturate, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(permessi_maturati, mese_num, tipo_busta),0) +
             coalesce(valore_fine_anno(exfest_maturate, mese_num, tipo_busta),0) -
@@ -573,6 +795,8 @@ server <- function(input, output, session) {
         Datore             = datore_lavoro,
         Tipo               = tipo_busta,
         Netto              = fmt_eur(netto),
+        `Trasferta (nel netto)` = fmt_eur(trasferta),
+        `Rimborso note spese (nel netto)` = fmt_eur(rimborso_note_spese),
         `Tot. competenze`  = fmt_eur(lordo),
         `Tot. trattenute`  = fmt_eur(trattenute),
         `Contrib. IVS`     = fmt_eur(contributi),
@@ -585,7 +809,7 @@ server <- function(input, output, session) {
   })
   
   output$tabella_debug <- renderDT({
-    d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
+    d <- dati_tutti(); req(!is.null(d), nrow(d) > 0)
     tab <- d %>%
       mutate(.fondo = coalesce(fondo_base_dipendente, 0) + coalesce(fondo_volontario, 0),
              .altre = pmax(trattenute - coalesce(contributi, 0) - coalesce(irpef, 0) - .fondo, 0)) %>%
@@ -608,7 +832,7 @@ server <- function(input, output, session) {
   })
   
   output$selettore_pdf_ui <- renderUI({
-    d <- dati_raw(); req(!is.null(d), nrow(d) > 0)
+    d <- dati_tutti(); req(!is.null(d), nrow(d) > 0)
     files <- list.files(CARTELLA_PDF, pattern = "\\.pdf$", full.names = TRUE, ignore.case = TRUE)
     if (length(files) == 0) return(div("Nessun PDF disponibile."))
     selectInput("pdf_debug", "Scegli un PDF:", choices = setNames(files, basename(files)))
@@ -622,9 +846,12 @@ server <- function(input, output, session) {
   })
   
   output$reset_store_ui <- renderUI({
-    req(input$reset_store > 0)
-    resetta_store()
-    div(class = "avviso", "⚠️ Store svuotato. Riavvia l'app per rielaborare i PDF.")
+    stato <- stato_reset_store()
+    req(!is.null(stato))
+    div(
+      class = if (stato$ok) "avviso" else "alert alert-danger",
+      stato$messaggio
+    )
   })
 }
 

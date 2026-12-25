@@ -21,7 +21,15 @@ COLORI <- list(
   lordo      = "#90CAF9",
   contributi = "#EF5350",
   irpef      = "#AB47BC",
-  altro      = "#B0BEC5"
+  altro      = "#B0BEC5",
+  trasferta  = "#FFB74D",
+  rimborso   = "#66BB6A"
 )
 
 EURO <- intToUtf8(8364)
+# Tabelle DT a altezza naturale: non si adattano all'altezza della card
+datatable <- function(...) DT::datatable(..., fillContainer = FALSE)
+DTOutput  <- function(outputId, ...) DT::DTOutput(outputId, ..., fill = FALSE)
+
+# Ore di una giornata lavorativa, usate per convertire ferie e permessi in giorni
+ORE_GIORNO <- 8

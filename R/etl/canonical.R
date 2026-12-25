@@ -1,5 +1,4 @@
 # Contratto unico tra tutti i parser e lo store.
-# I campi rispecchiano esattamente l'output di parse_busta_paga().
 
 SCHEMA_CANONICO <- list(
   file                   = NA_character_,
@@ -14,6 +13,8 @@ SCHEMA_CANONICO <- list(
   trattenute             = NA_real_,
   contributi             = NA_real_,
   irpef                  = NA_real_,
+  trasferta              = NA_real_,
+  rimborso_note_spese    = NA_real_,
   tfr_fondo_apertura     = NA_real_,
   tfr_rivalutazione      = NA_real_,
   tfr_imp_rival          = NA_real_,
@@ -34,7 +35,8 @@ SCHEMA_CANONICO <- list(
 
 CAMPI_CANONICI <- names(SCHEMA_CANONICO)
 CAMPI_NUMERICI <- c(
-  "netto", "lordo", "trattenute", "contributi", "irpef",
+  "netto", "lordo", "trattenute", "contributi", "irpef", "trasferta",
+  "rimborso_note_spese",
   "tfr_fondo_apertura", "tfr_rivalutazione", "tfr_imp_rival",
   "tfr_quota_anno", "tfr_quota_mese_azienda",
   "fondo_tfr_mese", "fondo_base_dipendente",
