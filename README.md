@@ -67,7 +67,10 @@ e importato; se cambia un parser, vengono rielaborati solo i PDF gestiti da quel
 parser. Se cambiano le regole di rilevamento, il riconoscimento viene ripetuto
 una volta per tutti i PDF.
 
-Per aggiungere nuove buste: copiale in `dati/buste_paga/` e ricarica la dashboard.
+Per aggiungere nuove buste, usa **Seleziona uno o più PDF** nella scheda
+**Diagnosi**; i dati vengono aggiornati dopo il caricamento. In alternativa,
+copia i file in `dati/buste_paga/` e ricarica la dashboard. I file con un nome
+già presente non vengono sovrascritti.
 
 ## Struttura del progetto
 

@@ -98,6 +98,26 @@ ui <- page_navbar(
     base_font   = font_google("Inter"),
     heading_font = font_google("Inter")
   ),
+  sidebar = sidebar(
+    title = "Gestione dati",
+    width = 280,
+    open = "desktop",
+    fileInput(
+      "aggiungi_pdf", "Aggiungi uno o più PDF",
+      multiple = TRUE, accept = ".pdf",
+      buttonLabel = "Scegli file",
+      placeholder = "Nessun file selezionato"
+    ),
+    uiOutput("stato_upload_pdf"),
+    tags$hr(),
+    actionButton("reset_store", "🗑️ Svuota store", class = "btn-danger"),
+    uiOutput("reset_store_ui"),
+    actionButton(
+      "reload_app", "🔄 Ricarica dashboard",
+      class = "btn-primary",
+      onclick = "window.location.reload()"
+    )
+  ),
   fillable = FALSE,
   
   header = tags$head(tags$style(HTML("
@@ -662,16 +682,6 @@ ui <- page_navbar(
                     "effettivamente trattenuto, non l'imponibile o la percentuale)."
                 ),
                 uiOutput("riepilogo_diagnosi_ui"),
-                div(
-                  style = "display:flex; gap:8px; align-items:center; flex-wrap:wrap",
-                  actionButton("reset_store", "🗑️ Svuota store", class = "btn-danger"),
-                  actionButton(
-                    "reload_app", "🔄 Ricarica dashboard",
-                    class = "btn-primary",
-                    onclick = "window.location.reload()"
-                  )
-                ),
-                uiOutput("reset_store_ui"),
                 div(style = "height:16px"),
                 card(card_header("Dati estratti per file"), DTOutput("tabella_debug")),
                 div(style = "height:16px"),
