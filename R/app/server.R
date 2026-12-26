@@ -6,6 +6,27 @@ server <- function(input, output, session) {
   session$onFlushed(function()
     log_tempo("avvio_dashboard", proc.time()[["elapsed"]] - t0), once = TRUE)
   stato_reset_store <- reactiveVal(NULL)
+  stato_upload_pdf <- reactiveVal(NULL)
+
+  observeEvent(input$aggiungi_pdf, {
+    upload <- input$aggiungi_pdf
+    if (is.null(upload) || nrow(upload) == 0) return()
+
+    risultati <- tryCatch(
+      salva_upload_pdf(upload),
+      error = function(e) data.frame(
+        file = "", messaggio = paste("Errore durante l'importazione:", conditionMessage(e)),
+        ok = FALSE, stringsAsFactors = FALSE
+      )
+    )
+    stato_upload_pdf(risultati)
+    if (any(risultati$ok)) {
+      showNotification(
+        paste(sum(risultati$ok), "PDF caricati; dashboard in aggiornamento."),
+        type = "message"
+      )
+    }
+  })
 
   observeEvent(input$reset_store, {
     stato_reset_store(NULL)
@@ -34,7 +55,10 @@ server <- function(input, output, session) {
   })
 
   # Tutte le buste lette, comprese quelle non riconosciute (servono alla Diagnosi)
-  dati_importati <- reactive({ carica_tutti() })
+  dati_importati <- reactive({
+    input$aggiungi_pdf
+    carica_tutti()
+  })
   dati_tutti <- reactive({ trasforma_dati(dati_importati()) })
   
   # Solo le buste riconosciute con tutti i valori economici essenziali
@@ -852,6 +876,17 @@ server <- function(input, output, session) {
       class = if (stato$ok) "avviso" else "alert alert-danger",
       stato$messaggio
     )
+  })
+
+  output$stato_upload_pdf <- renderUI({
+    risultati <- stato_upload_pdf()
+    req(!is.null(risultati))
+    tagList(lapply(seq_len(nrow(risultati)), function(i) {
+      div(
+        class = if (risultati$ok[i]) "text-success" else "text-danger",
+        paste(risultati$file[i], risultati$messaggio[i])
+      )
+    }))
   })
 }
 
