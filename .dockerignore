@@ -1,0 +1,11 @@
+
+.git
+dati/
+**/*.pdf
+**/*.parquet
+**/*.rds
+.Rhistory
+.RData
+.Renviron
+.Rproj.user/
+tests/

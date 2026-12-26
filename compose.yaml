@@ -1,0 +1,10 @@
+
+services:
+  dashboard:
+    build: .
+    container_name: dashboard_paghe
+    ports:
+      - "127.0.0.1:3838:3838"
+    volumes:
+      - ./dati:/app/dati
+    restart: unless-stopped
