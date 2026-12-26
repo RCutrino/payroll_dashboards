@@ -69,13 +69,39 @@ una volta per tutti i PDF.
 
 Per aggiungere nuove buste: copiale in `dati/buste_paga/` e ricarica la dashboard.
 
+### Avvio con Docker
+
+È disponibile anche un container Docker, utile per avviare la dashboard senza
+installare R direttamente sul computer.
+
+1. Installa Docker Desktop e avvialo.
+2. Dalla cartella del progetto esegui:
+   ```
+   docker compose up --build
+   ```
+3. Apri `http://127.0.0.1:3838`.
+
+Il container usa la cartella locale `dati/` come volume: PDF, store Parquet e
+log rimangono sul computer e non vengono inclusi nell'immagine. Per arrestare
+l'app:
+
+```
+docker compose down
+```
+
+Docker espone la dashboard solo sulla porta locale `127.0.0.1:3838`, non sulla
+rete esterna.
+
 ## Struttura del progetto
 
 ```
 app.R                 punto di ingresso
 Avvia Dashboard.bat   avvio con doppio click (Windows)
+Dockerfile            immagine Docker con R e le dipendenze
+compose.yaml          avvio Docker con porta locale e volume dati
 R/
   config.R            pacchetti, colori, percorsi
+  log.R               tempi di avvio e delle principali fasi di elaborazione
   etl/                lettura dei PDF e normalizzazione dei dati
   storage/            import e archivio locale (store.parquet)
   app/                interfaccia e logica Shiny
@@ -90,6 +116,10 @@ volta per registrare il parser associato a ogni PDF.
 Se i valori sembrano vecchi o incoerenti, usa **Svuota store** e poi
 **Ricarica dashboard** nella scheda Diagnosi. La ricarica apre una nuova
 sessione e ricrea lo store leggendo i PDF.
+
+I tempi delle operazioni vengono registrati in `dati/log_tempi.csv`, con
+avvio, lettura dello store, rilevamento del software, parsing e scrittura.
+Il log è locale e può essere utile per verificare prestazioni o rallentamenti.
 
 ## Privacy
 
@@ -132,6 +162,9 @@ Diagnosi con l'errore "Software non riconosciuto o non supportato".
   Diagnosi. Le buste senza netto, competenze, trattenute o contributi leggibili
   restano nella Diagnosi ma sono escluse dai riepiloghi. Per l'IRPEF, un valore
   assente viene registrato come 0.
+- Se un PDF è danneggiato, protetto o il parser genera un errore, viene
+  registrata una riga diagnostica "Impossibile leggere il PDF" invece di
+  bloccare l'intera importazione.
 
 ## Licenza
 
