@@ -784,6 +784,12 @@ server <- function(input, output, session) {
         `Totale trattenute` = fmt_eur(sum(trattenute, na.rm = TRUE)),
         `Contributi IVS` = fmt_eur(sum(contributi, na.rm = TRUE)),
         `IRPEF` = fmt_eur(sum(irpef, na.rm = TRUE)),
+        `Conguaglio IRPEF (già incluso in IRPEF)` =
+          if (all(is.na(irpef_conguaglio))) "—" else
+            fmt_eur(sum(irpef_conguaglio, na.rm = TRUE)),
+        `Rimborso 730 (già incluso nelle competenze)` =
+          if (all(is.na(rimborso_730))) "—" else
+            fmt_eur(sum(rimborso_730, na.rm = TRUE)),
         `Contributo fondo` = fmt_eur(sum(.fondo, na.rm = TRUE)),
         `Altre trattenute` = fmt_eur(pmax(sum(.altre, na.rm = TRUE), 0)),
         `Ore maturate` =fmt_ore(

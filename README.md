@@ -35,6 +35,10 @@ fisse). Buste di altri software paghe non vengono lette correttamente.
 Il parser è in `R/etl/parser_zucchetti.R`. Se la tua busta ha un layout
 diverso, la scheda **Diagnosi** mostra quali valori mancano.
 
+Il riepilogo **Anno per anno** mostra separatamente il conguaglio IRPEF e i
+rimborsi da 730. Sono dettagli già inclusi rispettivamente nei totali IRPEF e
+competenze; non vanno sommati una seconda volta.
+
 ## Requisiti
 
 - R installato ([cran.r-project.org](https://cran.r-project.org/))
