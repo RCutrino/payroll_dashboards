@@ -13,8 +13,10 @@ SCHEMA_CANONICO <- list(
   trattenute             = NA_real_,
   contributi             = NA_real_,
   irpef                  = NA_real_,
+  irpef_conguaglio       = NA_real_,
   trasferta              = NA_real_,
   rimborso_note_spese    = NA_real_,
+  rimborso_730           = NA_real_,
   tfr_fondo_apertura     = NA_real_,
   tfr_rivalutazione      = NA_real_,
   tfr_imp_rival          = NA_real_,
@@ -35,8 +37,10 @@ SCHEMA_CANONICO <- list(
 
 CAMPI_CANONICI <- names(SCHEMA_CANONICO)
 CAMPI_NUMERICI <- c(
-  "netto", "lordo", "trattenute", "contributi", "irpef", "trasferta",
+  "netto", "lordo", "trattenute", "contributi", "irpef", "irpef_conguaglio",
+  "trasferta",
   "rimborso_note_spese",
+  "rimborso_730",
   "tfr_fondo_apertura", "tfr_rivalutazione", "tfr_imp_rival",
   "tfr_quota_anno", "tfr_quota_mese_azienda",
   "fondo_tfr_mese", "fondo_base_dipendente",

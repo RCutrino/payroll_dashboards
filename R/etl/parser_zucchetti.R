@@ -296,8 +296,10 @@ parse_busta_paga <- function(path) {
     return(tibble(file = nome_file, tipo_busta = "Sconosciuta", datore_lavoro = "Sconosciuto", data = as.Date(NA),
                   anno = NA_integer_, mese_num = NA_integer_, mese_label = NA_character_,
                   netto = NA_real_, lordo = NA_real_, trattenute = NA_real_,
-                  contributi = NA_real_, irpef = NA_real_, trasferta = NA_real_,
+                  contributi = NA_real_, irpef = NA_real_, irpef_conguaglio = NA_real_,
+                  trasferta = NA_real_,
                   rimborso_note_spese = NA_real_,
+                  rimborso_730 = NA_real_,
                   tfr_fondo_apertura = NA_real_, tfr_rivalutazione = NA_real_,
                   tfr_imp_rival = NA_real_, tfr_quota_anno = NA_real_, tfr_quota_mese_azienda = NA_real_,
                   fondo_tfr_mese = NA_real_, fondo_base_dipendente = NA_real_,
@@ -333,9 +335,13 @@ parse_busta_paga <- function(path) {
   totale_competenze  <- cerca_riga("TOTALE COMPETENZE")
   totale_trattenute  <- cerca_riga("TOTALE TRATTENUTE")
   contributi         <- cerca_riga("Contributo IVS")
-  irpef              <- cerca_riga_somma("Ritenute IRPEF")
+  irpef_conguaglio <- cerca_riga_somma("IRPEF netta cong")
+  irpef_ordinaria <- cerca_riga_somma("Ritenute IRPEF")
+  irpef <- if (is.na(irpef_ordinaria) && is.na(irpef_conguaglio)) NA_real_ else
+    coalesce(irpef_ordinaria, 0) + coalesce(irpef_conguaglio, 0)
   trasferta          <- cerca_riga("Trasferta Italia MP")
   rimborso_note_spese <- cerca_riga("Rimborso Note Spese")
+  rimborso_730       <- cerca_riga_somma("Rimborsi da 730")
   
   # ── Ferie e permessi (ore) —──—──—──—──—──—──—──—──—──—──—──—──—──—──—──—──—──
   cerca_ore <- function(riga_pattern, nome_colonna, ...) {
@@ -400,7 +406,9 @@ parse_busta_paga <- function(path) {
     contributi    = contributi,
     trasferta     = ifelse(is.na(trasferta), 0, trasferta),
     rimborso_note_spese = ifelse(is.na(rimborso_note_spese), 0, rimborso_note_spese),
+    rimborso_730 = rimborso_730,
     irpef         = ifelse(is.na(irpef), 0, irpef),
+    irpef_conguaglio = irpef_conguaglio,
     tfr_fondo_apertura     = tfr_fondo_apertura,
     tfr_rivalutazione      = tfr_rivalutazione,
     tfr_imp_rival          = tfr_imp_rival,
