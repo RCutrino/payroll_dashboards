@@ -640,6 +640,12 @@ ui <- page_navbar(
                   card(card_header("Composizione trattenute, per anno"), plotlyOutput("grafico_mese_trattenute", height = "300px"))
                 ),
                 div(style = "height:16px"),
+                div(class = "avviso",
+                    "Le colonne 'Contributo IVS', 'IRPEF', 'Contrib. Fondo', 'Altre trattenute' ",
+                    "mostrano l'importo effettivamente trattenuto in busta. ",
+                    "Un valore negativo indica che l'importo è stato restituito in busta"
+                ),
+                div(style = "height:16px"),
                 card(card_header("Tutte le buste paga"), DTOutput("tabella_mesi"))
             )
   ),

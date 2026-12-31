@@ -9,8 +9,43 @@ filtra_buste_complete <- function(d) {
   d[complete, , drop = FALSE]
 }
 
+aggiungi_avvisi_trattenute <- function(d) {
+  if (is.null(d) || nrow(d) == 0) return(d)
+  if (!"errore" %in% names(d)) d$errore <- rep(NA_character_, nrow(d))
+
+  fondo_base <- if ("fondo_base_dipendente" %in% names(d)) d$fondo_base_dipendente else rep(NA_real_, nrow(d))
+  fondo_volontario <- if ("fondo_volontario" %in% names(d)) d$fondo_volontario else rep(NA_real_, nrow(d))
+  fondo_base <- ifelse(is.na(fondo_base), 0, fondo_base)
+  fondo_volontario <- ifelse(is.na(fondo_volontario), 0, fondo_volontario)
+  fondo <- fondo_base + fondo_volontario
+  trattenute <- if ("trattenute" %in% names(d)) d$trattenute else rep(NA_real_, nrow(d))
+  contributi <- if ("contributi" %in% names(d)) d$contributi else rep(NA_real_, nrow(d))
+  irpef <- if ("irpef" %in% names(d)) d$irpef else rep(NA_real_, nrow(d))
+  contributi_nulle <- ifelse(is.na(contributi), 0, contributi)
+  irpef_nulle <- ifelse(is.na(irpef), 0, irpef)
+  altre <- trattenute - contributi_nulle - irpef_nulle - fondo
+
+  for (i in seq_len(nrow(d))) {
+    avvisi <- character()
+    if (is.finite(contributi[i]) && contributi[i] <= 0)
+      avvisi <- c(avvisi, "Contributo IVS deve essere strettamente maggiore di 0")
+    if (is.finite(altre[i]) && altre[i] <= 0)
+      avvisi <- c(avvisi, "Altre trattenute devono essere strettamente maggiori di 0")
+
+    if (length(avvisi) > 0) {
+      esistente <- d$errore[i]
+      d$errore[i] <- if (is.na(esistente) || !nzchar(esistente))
+        paste(avvisi, collapse = "; ")
+      else
+        paste(esistente, paste(avvisi, collapse = "; "), sep = "; ")
+    }
+  }
+  d
+}
+
 trasforma_dati <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(d)
+  d <- aggiungi_avvisi_trattenute(d)
   d <- d %>%
     mutate(
       ordine_periodo = case_when(tipo_busta == "13ª" ~ 13L,
