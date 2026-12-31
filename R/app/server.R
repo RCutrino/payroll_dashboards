@@ -786,7 +786,7 @@ server <- function(input, output, session) {
         `IRPEF` = fmt_eur(sum(irpef, na.rm = TRUE)),
         `Conguaglio IRPEF (già incluso in IRPEF)` =
           if (all(is.na(irpef_conguaglio))) "—" else
-            fmt_eur(sum(irpef_conguaglio, na.rm = TRUE)),
+            fmt_eur(abs(sum(irpef_conguaglio, na.rm = TRUE))),
         `Rimborso 730 (già incluso nelle competenze)` =
           if (all(is.na(rimborso_730))) "—" else
             fmt_eur(sum(rimborso_730, na.rm = TRUE)),
