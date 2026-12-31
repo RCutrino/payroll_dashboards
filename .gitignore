@@ -10,3 +10,6 @@ dati/*
 .Rhistory
 .RData
 .Renviron
+
+# Appunti locali sulle implementazioni future
+/implementazioni_future.txt

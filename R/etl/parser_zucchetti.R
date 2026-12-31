@@ -6,7 +6,7 @@
 parse_importo <- function(x) {
   if (is.null(x) || length(x) == 0 || is.na(x) || x == "") return(NA_real_)
   x <- str_trim(x)
-  negativo <- grepl("^\\(", x)
+  negativo <- grepl("^-|^\\(", x)
   x <- gsub("[^0-9,.]", "", x)
   x <- str_replace_all(x, "\\.", "")
   x <- str_replace(x, ",", ".")
@@ -27,7 +27,7 @@ varianti_etichetta <- function(pattern) {
   unique(c(pulisci_token(p), pulisci_token(str_replace_all(p, " ", "s"))))
 }
 
-REGEX_NUMERO <- "^\\(?[\\d\\.]+,\\d{2}\\)?$"
+REGEX_NUMERO <- "^(-|\\()?[\\d\\.]+,\\d{2}\\)?$"
 
 # Le "ore" (ferie, permessi) usano 5 decimali (es. "37,33333"), non 2 come
 # gli importi in euro: serve un regex separato per riconoscerle.
@@ -54,7 +54,7 @@ costruisci_righe <- function(pagina, tol_y = 3) {
   gruppi <- split(pagina, gruppo)
   lapply(gruppi, function(r) {
     r <- r[order(r$x), ]
-    testo_pulito <- gsub("[^0-9,.()]", "", r$text, perl = TRUE)
+    testo_pulito <- gsub("[^0-9,.()-]", "", r$text, perl = TRUE)
     is_numero <- grepl(REGEX_NUMERO, testo_pulito, perl = TRUE)
     numeri <- testo_pulito[is_numero]
     numeri_x <- r$x[is_numero]
